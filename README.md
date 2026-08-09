@@ -84,8 +84,6 @@ irm https://raw.githubusercontent.com/arifianilhamnrr/whatsar/main/install.ps1 |
 
 Install otomatis: download binary dari [GitHub Releases](https://github.com/arifianilhamnrr/whatsar/releases), generate `.env` + API key, setup systemd / Windows Service.
 
-> Release pertama: push tag `v0.1.0` → GitHub Actions build multi-arch (amd64, arm64, armv7, windows).
-
 Setiap tag `v*` otomatis menjalankan test, membuat package Linux amd64, Armbian ARM64/ARMv7, Windows amd64, checksum `SHA256SUMS`, lalu menerbitkannya ke GitHub Releases.
 
 ---
@@ -105,59 +103,15 @@ Setiap tag `v*` otomatis menjalankan test, membuat package Linux amd64, Armbian 
 
 ---
 
-## API Singkat
+## Dokumentasi
 
-Semua endpoint `/api/v1/*` butuh header:
+> [!IMPORTANT]
+> Semua nilai pada contoh adalah placeholder. Jangan commit API key, password admin, pairing code, database, atau kredensial WhatsApp ke repository publik.
 
-```
-X-API-Key: your-api-key
-```
+<details open>
+<summary><strong>Autentikasi dan endpoint REST</strong></summary>
 
-### Kirim teks
-
-```bash
-curl -X POST http://127.0.0.1:8080/api/v1/messages/send \
-  -H "X-API-Key: YOUR_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "session_id": "UUID-DARI-DASHBOARD",
-    "to": "6281234567890",
-    "text": "Halo dari Whatsar!"
-  }'
-```
-
-### Kirim gambar
-
-```json
-{
-  "session_id": "UUID",
-  "to": "6281234567890",
-  "type": "image",
-  "image_url": "https://example.com/foto.jpg",
-  "caption": "Promo hari ini"
-}
-```
-
-### Kirim dokumen / PDF
-
-```json
-{
-  "session_id": "UUID",
-  "to": "6281234567890",
-  "type": "document",
-  "document_url": "https://example.com/laporan.pdf",
-  "filename": "laporan.pdf",
-  "mimetype": "application/pdf"
-}
-```
-
-**Windows — file lokal:**
-
-```powershell
-.\scripts\send-document.ps1 -To 6281234567890 -File "C:\path\file.pdf"
-```
-
-### Endpoint lainnya
+Semua endpoint `/api/v1/*` membutuhkan header `X-API-Key`. Endpoint `/health` dapat diakses tanpa API key.
 
 | Method | Path | Deskripsi |
 |--------|------|-----------|
@@ -167,13 +121,64 @@ curl -X POST http://127.0.0.1:8080/api/v1/messages/send \
 | `GET` | `/api/v1/sessions/{id}/status` | Cek koneksi sebelum kirim |
 | `GET` | `/api/v1/sessions/{id}/pair/qr` | Aktifkan pairing QR dan ambil QR (base64) |
 | `POST` | `/api/v1/sessions/{id}/pair/phone` | Buat pairing code dari nomor WhatsApp |
-| `POST` | `/api/v1/webhooks` | Daftarkan webhook pesan masuk |
+| `POST` | `/api/v1/messages/send` | Kirim teks, gambar, atau dokumen |
 | `GET` | `/api/v1/messages` | Log pesan per session |
+| `POST` | `/api/v1/webhooks` | Daftarkan webhook pesan masuk |
 
-Saat membuat session, identitas device dapat dipilih lewat `device_preset` dan `device_version`, misalnya Safari/Mac `26.5` atau Chrome/Linux `6.8`.
 Endpoint QR lama `/api/v1/sessions/{id}/qr` tetap tersedia sebagai alias kompatibilitas.
 
-Detail lengkap: [API.md](API.md) · **Admin → Dokumentasi** · [examples/](examples/)
+</details>
+
+<details>
+<summary><strong>Pairing dan custom device</strong></summary>
+
+Buat session dengan identitas device pilihan:
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/v1/sessions \
+  -H "X-API-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "notif-toko",
+    "device_preset": "safari-mac",
+    "device_version": "26.5"
+  }'
+```
+
+Preset: `chrome-linux`, `safari-mac`, `chrome-windows`, `firefox-linux`, `firefox-windows`, atau `edge-windows`. Setelah session dibuat, gunakan endpoint `/pair/phone` atau `/pair/qr`.
+
+</details>
+
+<details>
+<summary><strong>Kirim teks, gambar, dan dokumen</strong></summary>
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/v1/messages/send \
+  -H "X-API-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "session_id": "YOUR_SESSION_UUID",
+    "to": "6281234567890",
+    "text": "Halo dari Whatsar!"
+  }'
+```
+
+Untuk media, gunakan `type: image` dengan `image_url`/`image_base64`, atau `type: document` dengan `document_url`/`document_base64`.
+
+```json
+{
+  "session_id": "YOUR_SESSION_UUID",
+  "to": "6281234567890",
+  "type": "document",
+  "document_url": "https://example.com/laporan.pdf",
+  "filename": "laporan.pdf",
+  "mimetype": "application/pdf"
+}
+```
+
+</details>
+
+Dokumentasi lengkap: [API.md](API.md) · **Admin → Dokumentasi** (`/admin/docs`) · [examples/](examples/)
 
 ---
 
@@ -204,7 +209,10 @@ Contoh kode (PHP, Node, Python) ada di `/admin/docs`.
 
 ---
 
-## Development
+## Development dan Build
+
+<details>
+<summary><strong>Build lokal dan Armbian</strong></summary>
 
 ```bash
 # Build server
@@ -234,12 +242,16 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dis
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o dist/whatsar_linux_armv7 ./cmd/server
 ```
 
-Struktur project: lihat [ARSITEKTUR.md](ARSITEKTUR.md)  
-Roadmap: lihat [PLAN.md](PLAN.md)
+</details>
+
+Struktur project: lihat [ARSITEKTUR.md](ARSITEKTUR.md).
 
 ---
 
 ## Hardware Target
+
+<details>
+<summary><strong>Rekomendasi kapasitas perangkat</strong></summary>
 
 Dirancang untuk jalan di **STB Armbian HG680P (ARM, 2GB RAM)**:
 
@@ -249,26 +261,7 @@ Dirancang untuk jalan di **STB Armbian HG680P (ARM, 2GB RAM)**:
 | 2–3 session | Muat, set swap |
 | 5+ session | Pindah ke VPS |
 
----
-
-## Roadmap
-
-- [x] Fase 0–3 — Engine, REST API, Admin UI
-- [x] Fase 4 — Media, dokumen, retry queue, webhook backoff
-- [x] Fase 5 — Installer, systemd, GitHub Releases multi-arch
-- [x] Fase 6 — Hardening, integration test, `API.md`
-
-## Release (maintainer)
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-# GitHub Actions → build & publish ke Releases
-
-# Lokal:
-make release
-./scripts/build-release.sh v0.1.0
-```
+</details>
 
 ---
 

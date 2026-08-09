@@ -121,11 +121,18 @@
       border: 1px solid var(--pico-muted-border-color);
       border-radius: 8px; margin: 1rem 0; overflow: hidden;
     }
+    details.endpoint > summary { list-style: none; cursor: pointer; }
+    details.endpoint > summary::-webkit-details-marker { display: none; }
+    details.endpoint > summary::after {
+      content: "+"; margin-left: auto; font-size: 1.1rem; line-height: 1;
+      color: var(--pico-muted-color); transition: transform .15s ease;
+    }
+    details.endpoint[open] > summary::after { content: "−"; }
+    details.endpoint[open] > summary { border-bottom: 1px solid var(--pico-muted-border-color); }
     .endpoint-head {
       display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
       padding: .6rem .85rem; font-size: .85rem;
       background: var(--pico-card-sectioning-background-color);
-      border-bottom: 1px solid var(--pico-muted-border-color);
     }
     .method {
       font-family: monospace; font-weight: 700; font-size: .75rem;

@@ -1,4 +1,28 @@
 (() => {
+  document.querySelectorAll(".endpoint").forEach((endpoint, index) => {
+    if (endpoint.tagName === "DETAILS") return;
+    const head = endpoint.querySelector(":scope > .endpoint-head");
+    const expandable = document.createElement("details");
+    expandable.className = endpoint.className;
+    if (index === 0) expandable.open = true;
+
+    if (head) {
+      const summary = document.createElement("summary");
+      summary.className = head.className;
+      while (head.firstChild) summary.appendChild(head.firstChild);
+      expandable.appendChild(summary);
+      head.remove();
+    } else {
+      const summary = document.createElement("summary");
+      summary.className = "endpoint-head";
+      const heading = endpoint.previousElementSibling;
+      summary.textContent = heading?.matches("h3") ? heading.textContent : "Lihat contoh dan detail";
+      expandable.appendChild(summary);
+    }
+    while (endpoint.firstChild) expandable.appendChild(endpoint.firstChild);
+    endpoint.replaceWith(expandable);
+  });
+
   const dialog = document.getElementById("confirm-dialog");
   if (!dialog) return;
 
