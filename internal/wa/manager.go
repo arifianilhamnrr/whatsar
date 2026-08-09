@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	_ "modernc.org/sqlite"
 
@@ -26,6 +27,7 @@ type Manager struct {
 	db        *appstore.DB
 	sessions  map[string]*Session
 	mu        sync.RWMutex
+	loadMu    sync.Mutex
 	log       waLog.Logger
 	maxSess   int
 	onMessage MessageHandler
@@ -138,12 +140,24 @@ func (m *Manager) restoreSession(ctx context.Context, rec *appstore.SessionRecor
 		return fmt.Errorf("device tidak ditemukan untuk %s", rec.WAJID)
 	}
 
-	_, err = m.startSession(ctx, rec.ID, rec.Name, device, rec.Phone)
+	identity, err := resolveDeviceProfile(DeviceProfile{Preset: rec.DevicePreset, Version: rec.DeviceVersion})
+	if err != nil {
+		return err
+	}
+	_, err = m.startSessionWithDevice(ctx, rec.ID, rec.Name, device, rec.Phone, identity)
 	return err
 }
 
 func (m *Manager) Create(ctx context.Context, name string) (*Session, error) {
+	return m.CreateWithDevice(ctx, name, DeviceProfile{})
+}
+
+func (m *Manager) CreateWithDevice(ctx context.Context, name string, profile DeviceProfile) (*Session, error) {
 	if err := m.checkCanAddSession(); err != nil {
+		return nil, err
+	}
+	identity, err := resolveDeviceProfile(profile)
+	if err != nil {
 		return nil, err
 	}
 
@@ -154,11 +168,12 @@ func (m *Manager) Create(ctx context.Context, name string) (*Session, error) {
 	id := uuid.New().String()
 	device := m.container.NewDevice()
 
-	if err := m.db.CreateSession(ctx, id, name); err != nil {
+	storedProfile := identity.profile()
+	if err := m.db.CreateSession(ctx, id, name, storedProfile.Preset, storedProfile.Version); err != nil {
 		return nil, err
 	}
 
-	sess, err := m.startSession(ctx, id, name, device, "")
+	sess, err := m.startSessionWithDevice(ctx, id, name, device, "", identity)
 	if err != nil {
 		_ = m.db.DeleteSession(ctx, id)
 		return nil, err
@@ -182,13 +197,21 @@ func (m *Manager) Connect(ctx context.Context, sessionID string) error {
 }
 
 func (m *Manager) startSession(ctx context.Context, id, name string, device *store.Device, phone string) (*Session, error) {
+	identity, _ := resolveDeviceProfile(DeviceProfile{})
+	return m.startSessionWithDevice(ctx, id, name, device, phone, identity)
+}
+
+func (m *Manager) startSessionWithDevice(ctx context.Context, id, name string, device *store.Device, phone string, identity deviceIdentity) (*Session, error) {
 	client := newClient(device, m.log.Sub(id[:8]))
+	configureClientDevice(client, identity)
 	sess := &Session{
 		ID:      id,
 		Name:    name,
 		client:  client,
 		state:   StatusCreated,
 		phone:   phone,
+		qrReady: make(chan struct{}),
+		device:  identity,
 		manager: m,
 		log:     m.log.Sub(id[:8]),
 	}
@@ -220,8 +243,29 @@ func (m *Manager) Get(id string) (*Session, error) {
 	return sess, nil
 }
 
+func (m *Manager) PairPhone(ctx context.Context, sessionID, phone string) (string, error) {
+	sess, err := m.EnsureLoaded(ctx, sessionID)
+	if err != nil {
+		return "", err
+	}
+	pairCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	return sess.pairPhone(pairCtx, phone)
+}
+
+func (m *Manager) UseQR(ctx context.Context, sessionID string) error {
+	sess, err := m.EnsureLoaded(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	return sess.useQR()
+}
+
 // EnsureLoaded returns an in-memory session, loading from DB when needed.
 func (m *Manager) EnsureLoaded(ctx context.Context, id string) (*Session, error) {
+	m.loadMu.Lock()
+	defer m.loadMu.Unlock()
+
 	if sess, err := m.Get(id); err == nil {
 		return sess, nil
 	}
@@ -250,8 +294,12 @@ func (m *Manager) EnsureLoaded(ctx context.Context, id string) (*Session, error)
 		return nil, err
 	}
 
+	identity, err := resolveDeviceProfile(DeviceProfile{Preset: rec.DevicePreset, Version: rec.DeviceVersion})
+	if err != nil {
+		return nil, err
+	}
 	device := m.container.NewDevice()
-	sess, err := m.startSession(ctx, id, rec.Name, device, "")
+	sess, err := m.startSessionWithDevice(ctx, id, rec.Name, device, "", identity)
 	if err != nil {
 		return nil, err
 	}
@@ -289,6 +337,13 @@ func (m *Manager) SendText(ctx context.Context, sessionID, to, text string) (str
 }
 
 func (m *Manager) Delete(ctx context.Context, sessionID string) error {
+	m.loadMu.Lock()
+	defer m.loadMu.Unlock()
+
+	if err := m.db.DeleteSession(ctx, sessionID); err != nil {
+		return err
+	}
+
 	if sess, err := m.Get(sessionID); err == nil {
 		if sess.client.Store.ID != nil {
 			_ = sess.client.Logout(ctx)
@@ -299,8 +354,7 @@ func (m *Manager) Delete(ctx context.Context, sessionID string) error {
 		delete(m.sessions, sessionID)
 		m.mu.Unlock()
 	}
-
-	return m.db.DeleteSession(ctx, sessionID)
+	return nil
 }
 
 func (m *Manager) runDBQueue() {

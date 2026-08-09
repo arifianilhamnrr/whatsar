@@ -71,6 +71,18 @@ func Recipient(to string) error {
 	return nil
 }
 
+func PairingPhone(phone string) error {
+	phone = strings.TrimSpace(phone)
+	if !phoneDigits.MatchString(phone) {
+		return fmt.Errorf("nomor harus 8-15 digit dalam format internasional (contoh: 628123456789)")
+	}
+	digits := strings.TrimPrefix(phone, "+")
+	if strings.HasPrefix(digits, "0") {
+		return fmt.Errorf("gunakan kode negara, bukan awalan 0 (contoh: 628123456789)")
+	}
+	return nil
+}
+
 func MessageType(raw string) (string, error) {
 	t := strings.ToLower(strings.TrimSpace(raw))
 	if t == "" {

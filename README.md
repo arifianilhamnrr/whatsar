@@ -25,7 +25,8 @@ Dibangun di atas [whatsmeow](https://github.com/tulir/whatsmeow) — protokol Wh
 ## Fitur
 
 - **REST API** — kirim pesan, kelola session, webhook, health check
-- **Admin UI** — dashboard, pairing QR, log pesan, pengaturan API key (HTMX + Pico.css)
+- **Admin UI** — dashboard, pairing via nomor atau QR di halaman terpisah, modal konfirmasi, log pesan, pengaturan API key (HTMX + Pico.css)
+- **Custom device** — preset Safari/Mac, Chrome/Linux, Chrome/Windows, Firefox, atau Edge dengan versi OS custom
 - **Pesan** — teks, gambar (URL/base64), dokumen/PDF, reply/quote, grup (`@g.us`)
 - **Retry queue** — pesan gagal masuk antrian SQLite dengan backoff eksponensial
 - **Webhook** — forward pesan masuk ke URL project kamu (+ HMAC signature)
@@ -53,7 +54,7 @@ go build -o whatsar.exe ./cmd/server
 | http://127.0.0.1:8080/admin/docs | Dokumentasi API lengkap |
 | http://127.0.0.1:8080/health | Health check (tanpa API key) |
 
-**Pairing:** Admin → buat session → scan QR WhatsApp → ambil `session_id` dari dashboard.
+**Pairing:** Admin → buat session → masukkan nomor untuk mendapat pairing code atau scan QR → ambil `session_id` dari dashboard.
 
 ### Linux / VPS
 
@@ -162,9 +163,13 @@ curl -X POST http://127.0.0.1:8080/api/v1/messages/send \
 | `POST` | `/api/v1/sessions` | Buat session baru |
 | `GET` | `/api/v1/sessions` | List session |
 | `GET` | `/api/v1/sessions/{id}/status` | Cek koneksi sebelum kirim |
-| `GET` | `/api/v1/sessions/{id}/qr` | Ambil QR (base64) |
+| `GET` | `/api/v1/sessions/{id}/pair/qr` | Aktifkan pairing QR dan ambil QR (base64) |
+| `POST` | `/api/v1/sessions/{id}/pair/phone` | Buat pairing code dari nomor WhatsApp |
 | `POST` | `/api/v1/webhooks` | Daftarkan webhook pesan masuk |
 | `GET` | `/api/v1/messages` | Log pesan per session |
+
+Saat membuat session, identitas device dapat dipilih lewat `device_preset` dan `device_version`, misalnya Safari/Mac `26.5` atau Chrome/Linux `6.8`.
+Endpoint QR lama `/api/v1/sessions/{id}/qr` tetap tersedia sebagai alias kompatibilitas.
 
 Detail lengkap: [API.md](API.md) · **Admin → Dokumentasi** · [examples/](examples/)
 
@@ -206,8 +211,25 @@ go build -o whatsar ./cmd/server
 # Build CLI (pairing / test lokal)
 go build -o whatsar-cli ./cmd/cli
 
-# Cross-compile ARM (STB Armbian)
-make build-arm64
+# Cross-compile Armbian 64-bit (aarch64)
+make build-linux-arm64
+
+# Cross-compile Armbian 32-bit (armv7l)
+make build-linux-armv7
+```
+
+Hasil build tersedia di `dist/`:
+
+| Arsitektur Armbian | Perintah cek | Binary |
+|--------------------|---------------|--------|
+| ARM64 / AArch64 | `uname -m` → `aarch64` | `dist/whatsar_linux_arm64` |
+| ARMv7 32-bit | `uname -m` → `armv7l` | `dist/whatsar_linux_armv7` |
+
+Binary ARM dibangun tanpa ketergantungan Chromium. Untuk build statis tanpa CGO secara manual:
+
+```bash
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/whatsar_linux_arm64 ./cmd/server
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o dist/whatsar_linux_armv7 ./cmd/server
 ```
 
 Struktur project: lihat [ARSITEKTUR.md](ARSITEKTUR.md)  

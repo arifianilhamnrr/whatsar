@@ -60,7 +60,7 @@ func statusBadge(status string) string {
 	switch status {
 	case "connected":
 		return `<span class="badge ok">connected</span>`
-	case "qr_ready", "connecting":
+	case "qr_ready", "pair_code_ready", "connecting":
 		return `<span class="badge warn">` + status + `</span>`
 	case "failed", "stopped":
 		return `<span class="badge err">` + status + `</span>`

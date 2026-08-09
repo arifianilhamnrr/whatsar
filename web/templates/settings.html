@@ -53,7 +53,9 @@
           <h3>Generate otomatis</h3>
           <p>Key random <code>wsk_...</code>. Key lama langsung tidak valid.</p>
           <form method="POST" action="/admin/settings/api-key/regenerate"
-                onsubmit="return confirm('Generate API key baru? Key lama langsung tidak valid.')">
+                data-confirm="API key lama langsung tidak valid dan semua integrasi harus memakai key baru."
+                data-confirm-title="Generate API key baru?"
+                data-confirm-action="Generate Baru">
             <button type="submit">Generate Baru</button>
           </form>
           <small>Disarankan untuk production.</small>

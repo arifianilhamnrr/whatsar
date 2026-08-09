@@ -1,0 +1,18 @@
+{{define "partials/pair_code_box.html"}}
+{{if .Error}}
+<div class="alert err"><strong>Gagal membuat kode:</strong> {{.Error}}</div>
+{{else}}
+<div class="pair-code-card">
+  <p>Kode untuk <strong>+{{.Phone}}</strong></p>
+  <p class="pair-code">{{.Code}}</p>
+  <ol>
+    <li>Buka WhatsApp di ponsel.</li>
+    <li>Pilih <strong>Perangkat tertaut</strong> lalu <strong>Tautkan perangkat</strong>.</li>
+    <li>Pilih <strong>Tautkan dengan nomor telepon</strong>.</li>
+    <li>Masukkan kode di atas sebelum kedaluwarsa.</li>
+  </ol>
+  <small>Jangan bagikan kode ini kepada orang lain.</small>
+  <p><small>Setelah kode dibuat, session ini tetap memakai metode nomor. Buat session baru jika ingin beralih ke QR.</small></p>
+</div>
+{{end}}
+{{end}}

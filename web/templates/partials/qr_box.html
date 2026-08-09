@@ -5,6 +5,8 @@
 {{else if eq .Status "connected"}}
 <p><strong>✅ Terhubung!</strong> Redirect ke <a href="/admin/sessions/{{.SessionID}}">detail session</a></p>
 <script>setTimeout(() => window.location = '/admin/sessions/{{.SessionID}}', 1500)</script>
+{{else if eq .Status "pair_code_ready"}}
+<p><small>Pairing dengan nomor telepon sedang aktif. Selesaikan proses dari aplikasi WhatsApp.</small></p>
 {{else if .ImageBase64}}
 <figure>
   <img class="qr-img" src="data:image/png;base64,{{.ImageBase64}}" alt="QR Code WhatsApp">

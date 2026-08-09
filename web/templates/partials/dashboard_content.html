@@ -87,14 +87,16 @@
           <td class="cell-actions">
             <div class="btn-group">
               <a href="/admin/sessions/{{.ID}}" role="button" class="outline btn-sm">Detail</a>
-              {{if or (eq .Status "qr_ready") (eq .Status "connecting") (eq .Status "created")}}
-              <a href="/admin/sessions/new?id={{.ID}}" role="button" class="btn-sm">QR</a>
+              {{if or (eq .Status "qr_ready") (eq .Status "pair_code_ready") (eq .Status "connecting") (eq .Status "created")}}
+              <a href="/admin/sessions/{{.ID}}/pair/phone" role="button" class="btn-sm">Nomor</a>
+              <a href="/admin/sessions/{{.ID}}/pair/qr" role="button" class="secondary btn-sm">QR</a>
               {{end}}
               <button type="button" class="outline secondary btn-sm danger"
                       hx-delete="/admin/sessions/{{.ID}}"
-                      hx-confirm="Hapus session {{.Name}}?"
-                      hx-target="closest tr"
-                      hx-swap="outerHTML swap:0.2s">Hapus</button>
+                      data-confirm="Session {{.Name}} akan logout dari WhatsApp dan seluruh data session dihapus."
+                      data-confirm-title="Hapus session?"
+                      data-confirm-action="Hapus Session"
+                      data-confirm-remove="tr">Hapus</button>
             </div>
           </td>
         </tr>

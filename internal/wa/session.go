@@ -14,10 +14,16 @@ type Session struct {
 	Name   string
 	client *whatsmeow.Client
 
-	mu     sync.RWMutex
-	state  Status
-	qrCode string
-	phone  string
+	mu             sync.RWMutex
+	state          Status
+	qrCode         string
+	pairByPhone    bool
+	pairingPhone   bool
+	pairCodeActive bool
+	phone          string
+	qrReady        chan struct{}
+	qrReadyOnce    sync.Once
+	device         deviceIdentity
 
 	manager *Manager
 	log     waLog.Logger
@@ -48,11 +54,82 @@ func (s *Session) GetQR() string {
 func (s *Session) setQR(code string) {
 	s.mu.Lock()
 	s.qrCode = code
-	s.state = StatusQRReady
+	if !s.pairByPhone {
+		s.state = StatusQRReady
+	}
+	status := s.state
 	s.mu.Unlock()
+	s.qrReadyOnce.Do(func() { close(s.qrReady) })
+	if status != StatusQRReady {
+		return
+	}
 	s.manager.dbAsync(func() {
 		_ = s.manager.db.UpdateSessionStatus(context.Background(), s.ID, string(StatusQRReady))
 	})
+}
+
+func (s *Session) pairPhone(ctx context.Context, phone string) (string, error) {
+	if s.client.Store.ID != nil || s.IsConnected() {
+		return "", fmt.Errorf("session sudah terhubung")
+	}
+
+	select {
+	case <-s.qrReady:
+	case <-ctx.Done():
+		return "", fmt.Errorf("koneksi WhatsApp belum siap: %w", ctx.Err())
+	}
+
+	s.mu.Lock()
+	if s.pairingPhone {
+		s.mu.Unlock()
+		return "", fmt.Errorf("permintaan pairing nomor sedang diproses")
+	}
+	s.pairingPhone = true
+	s.pairByPhone = true
+	s.mu.Unlock()
+	code, err := s.client.PairPhone(ctx, phone, true, s.device.clientType, s.device.displayName())
+	s.mu.Lock()
+	s.pairingPhone = false
+	if err != nil {
+		s.pairByPhone = false
+		s.mu.Unlock()
+		return "", fmt.Errorf("buat pairing code: %w", err)
+	}
+	s.state = StatusPairCode
+	s.pairCodeActive = true
+	s.mu.Unlock()
+	s.manager.dbAsync(func() {
+		_ = s.manager.db.UpdateSessionStatus(context.Background(), s.ID, string(StatusPairCode))
+	})
+	return code, nil
+}
+
+func (s *Session) useQR() error {
+	if s.client.Store.ID != nil || s.IsConnected() {
+		return fmt.Errorf("session sudah terhubung")
+	}
+
+	s.mu.Lock()
+	if s.pairingPhone {
+		s.mu.Unlock()
+		return fmt.Errorf("permintaan pairing nomor sedang diproses")
+	}
+	if s.pairCodeActive {
+		s.mu.Unlock()
+		return fmt.Errorf("pairing code nomor sudah aktif; selesaikan pairing atau buat session baru untuk memakai QR")
+	}
+	s.pairByPhone = false
+	if s.qrCode != "" {
+		s.state = StatusQRReady
+	}
+	status := s.state
+	s.mu.Unlock()
+	if status == StatusQRReady {
+		s.manager.dbAsync(func() {
+			_ = s.manager.db.UpdateSessionStatus(context.Background(), s.ID, string(StatusQRReady))
+		})
+	}
+	return nil
 }
 
 func (s *Session) IsConnected() bool {
@@ -121,6 +198,9 @@ func (s *Session) watchQR(ctx context.Context, qrChan <-chan whatsmeow.QRChannel
 			s.log.Infof("QR updated (timeout %s)", item.Timeout)
 		case "success":
 			s.setStatus(StatusConnected)
+			s.mu.Lock()
+			s.pairCodeActive = false
+			s.mu.Unlock()
 			if s.client.Store.ID != nil {
 				s.mu.Lock()
 				s.phone = s.client.Store.ID.User
@@ -135,6 +215,9 @@ func (s *Session) watchQR(ctx context.Context, qrChan <-chan whatsmeow.QRChannel
 			return
 		default:
 			s.setStatus(StatusFailed)
+			s.mu.Lock()
+			s.pairCodeActive = false
+			s.mu.Unlock()
 			s.manager.dbAsync(func() {
 				_ = s.manager.db.UpdateSessionStatus(ctx, s.ID, string(StatusFailed))
 			})

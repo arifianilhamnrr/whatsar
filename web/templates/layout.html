@@ -7,6 +7,7 @@
   <title>{{.Title}} — Whatsar</title>
   <link rel="stylesheet" href="/static/pico.min.css">
   <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/admin.js" defer></script>
   <style>
     :root { --pico-font-size: 15px; }
     nav ul { margin-bottom: 0; }
@@ -15,6 +16,18 @@
     .badge.warn { background: #fef3c7; color: #92400e; }
     .badge.err { background: #fee2e2; color: #991b1b; }
     .qr-img { max-width: 280px; background: #fff; padding: 1rem; border-radius: 8px; }
+    .pair-code-card { margin-top: 1rem; padding: 1rem; border: 1px solid var(--pico-primary); border-radius: 8px; }
+    .pair-code { margin: .75rem 0; font: 700 2rem/1.2 monospace; letter-spacing: .15em; color: var(--pico-primary); }
+    .pair-methods { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .pair-methods button { min-height: 7rem; display: flex; flex-direction: column; justify-content: center; }
+    .pair-methods small { display: block; margin-top: .35rem; color: inherit; opacity: .8; }
+    .confirm-dialog { width: min(30rem, calc(100% - 2rem)); padding: 0; border: 0; border-radius: 12px; }
+    .confirm-dialog::backdrop { background: rgb(15 23 42 / .62); backdrop-filter: blur(2px); }
+    .confirm-dialog__body { padding: 1.5rem; }
+    .confirm-dialog__body h3 { margin: 0 0 .5rem; }
+    .confirm-dialog__body p { margin: 0; color: var(--pico-muted-color); }
+    .confirm-dialog__actions { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
+    .confirm-dialog__actions button { margin: 0; width: auto; }
     .mono { font-family: monospace; font-size: .85rem; }
     main { margin-top: 1.5rem; }
     .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
@@ -89,6 +102,7 @@
       border: 1px solid var(--pico-muted-border-color);
     }
     @media (max-width: 768px) {
+      .pair-methods { grid-template-columns: 1fr; }
       .sessions-table .col-hide-sm { display: none; }
       .cell-activity .last-msg { max-width: 8rem; }
     }
@@ -268,6 +282,16 @@
 
 {{define "layout_foot"}}
   </main>
+  <dialog id="confirm-dialog" class="confirm-dialog">
+    <div class="confirm-dialog__body">
+      <h3 data-confirm-title>Konfirmasi</h3>
+      <p data-confirm-message>Lanjutkan tindakan ini?</p>
+      <div class="confirm-dialog__actions">
+        <button type="button" class="secondary outline" onclick="this.closest('dialog').close()">Batal</button>
+        <button type="button" data-confirm-accept>Lanjutkan</button>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>
 {{end}}

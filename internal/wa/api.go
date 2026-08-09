@@ -16,6 +16,11 @@ type QRInfo struct {
 	Status      string `json:"status"`
 }
 
+type PairCodeInfo struct {
+	Code   string `json:"code"`
+	Status string `json:"status"`
+}
+
 func (m *Manager) ListSessionInfos(ctx context.Context) ([]SessionInfo, error) {
 	records, err := m.db.ListSessions(ctx)
 	if err != nil {

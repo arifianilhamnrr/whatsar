@@ -15,7 +15,13 @@ type Session struct {
 }
 
 type createSessionReq struct {
-	Name string `json:"name"`
+	Name          string `json:"name"`
+	DevicePreset  string `json:"device_preset"`
+	DeviceVersion string `json:"device_version"`
+}
+
+type pairPhoneReq struct {
+	Phone string `json:"phone"`
 }
 
 func (h *Session) Create(w http.ResponseWriter, r *http.Request) {
@@ -27,7 +33,10 @@ func (h *Session) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sess, err := h.Manager.Create(r.Context(), req.Name)
+	sess, err := h.Manager.CreateWithDevice(r.Context(), req.Name, wa.DeviceProfile{
+		Preset:  req.DevicePreset,
+		Version: req.DeviceVersion,
+	})
 	if err != nil {
 		httputil.Error(w, http.StatusBadRequest, "CREATE_FAILED", err.Error())
 		return
@@ -82,12 +91,41 @@ func (h *Session) QR(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 		return
 	}
+	if err := h.Manager.UseQR(r.Context(), id); err != nil {
+		httputil.Error(w, http.StatusBadRequest, "QR_PAIR_FAILED", err.Error())
+		return
+	}
 	qr, err := h.Manager.GetQRInfo(r.Context(), id)
 	if err != nil {
 		httputil.Error(w, http.StatusNotFound, "SESSION_NOT_FOUND", err.Error())
 		return
 	}
 	httputil.JSON(w, http.StatusOK, qr)
+}
+
+func (h *Session) PairPhone(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := validate.SessionID(id); err != nil {
+		httputil.Error(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+
+	var req pairPhoneReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.Error(w, http.StatusBadRequest, "INVALID_JSON", "body JSON tidak valid")
+		return
+	}
+	if err := validate.PairingPhone(req.Phone); err != nil {
+		httputil.Error(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+
+	code, err := h.Manager.PairPhone(r.Context(), id, req.Phone)
+	if err != nil {
+		httputil.Error(w, http.StatusBadRequest, "PAIR_CODE_FAILED", err.Error())
+		return
+	}
+	httputil.JSON(w, http.StatusOK, wa.PairCodeInfo{Code: code, Status: string(wa.StatusPairCode)})
 }
 
 func (h *Session) Status(w http.ResponseWriter, r *http.Request) {

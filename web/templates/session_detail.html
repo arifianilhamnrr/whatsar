@@ -68,12 +68,15 @@
 <div class="actions">
   <a href="/admin">← Dashboard</a>
   {{if not .Info.Connected}}
-  <a href="/admin/sessions/new?id={{.Info.ID}}" role="button" class="outline">Scan QR</a>
+  <a href="/admin/sessions/{{.Info.ID}}/pair/phone" role="button" class="outline">Via Nomor</a>
+  <a href="/admin/sessions/{{.Info.ID}}/pair/qr" role="button" class="outline">Via QR</a>
   {{end}}
   <button class="outline"
           hx-delete="/admin/sessions/{{.Info.ID}}"
-          hx-confirm="Hapus session ini?"
-          hx-on::after-request="if(event.detail.successful) window.location='/admin'">
+          data-confirm="Session {{.Info.Name}} akan logout dari WhatsApp dan seluruh data session dihapus."
+          data-confirm-title="Hapus session?"
+          data-confirm-action="Hapus Session"
+          data-confirm-redirect="/admin">
     Hapus Session
   </button>
 </div>

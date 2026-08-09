@@ -1,6 +1,7 @@
 # Binary
 whatsar
 whatsar.exe
+whatsar-cli
 whatsar-cli.exe
 *.exe
 *.exe~

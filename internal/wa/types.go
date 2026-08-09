@@ -5,6 +5,7 @@ type Status string
 const (
 	StatusCreated    Status = "created"
 	StatusQRReady    Status = "qr_ready"
+	StatusPairCode   Status = "pair_code_ready"
 	StatusConnecting Status = "connecting"
 	StatusConnected  Status = "connected"
 	StatusReconnect  Status = "reconnecting"

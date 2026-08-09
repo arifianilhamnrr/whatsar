@@ -27,7 +27,7 @@
   <h2>Mulai Cepat — Notif WhatsApp</h2>
   <p>Alur paling umum buat project notifikasi (Laravel, Node, Python, dll.):</p>
   <ol class="steps">
-    <li><strong>Pairing session</strong> — buat session di <a href="/admin/sessions/new">Admin UI</a>, scan QR WhatsApp.</li>
+    <li><strong>Pairing session</strong> — buat session di <a href="/admin/sessions/new">Admin UI</a>, lalu gunakan nomor telepon atau scan QR.</li>
     <li><strong>Ambil <code>session_id</code></strong> — dari dashboard atau <code>GET /api/v1/sessions</code>.</li>
     <li><strong>Simpan API key</strong> — set <code>WHATSAR_API_KEY</code> di <code>.env</code> server Whatsar.</li>
     <li><strong>Kirim notif</strong> — <code>POST /api/v1/messages/send</code> dari backend project kamu.</li>
@@ -85,6 +85,7 @@
     <tbody>
       <tr><td><code>connected</code></td><td>Siap kirim pesan ✅</td></tr>
       <tr><td><code>qr_ready</code></td><td>Menunggu scan QR</td></tr>
+      <tr><td><code>pair_code_ready</code></td><td>Menunggu pairing code dimasukkan di WhatsApp</td></tr>
       <tr><td><code>connecting</code></td><td>Sedang menghubungkan</td></tr>
       <tr><td><code>failed</code></td><td>Gagal — buat session baru</td></tr>
     </tbody>
@@ -111,11 +112,36 @@
   <div class="endpoint">
     <div class="endpoint-head"><span class="method post">POST</span> <span class="endpoint-path">/api/v1/sessions</span></div>
     <div class="endpoint-body">
-      <p>Buat session baru (untuk pairing QR).</p>
+      <p>Buat session baru untuk pairing menggunakan nomor telepon atau QR.</p>
 <pre>curl -X POST {{.BaseURL}}/api/v1/sessions \
   -H "X-API-Key: YOUR_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"name": "notif-toko"}'</pre>
+  -d '{
+    "name": "notif-toko",
+    "device_preset": "safari-mac",
+    "device_version": "26.5"
+  }'</pre>
+      <p><code>device_preset</code>: <code>chrome-linux</code> (default), <code>safari-mac</code>, <code>chrome-windows</code>, <code>firefox-linux</code>, <code>firefox-windows</code>, atau <code>edge-windows</code>. Profil berlaku untuk pairing QR dan nomor.</p>
+    </div>
+  </div>
+
+  <div class="endpoint">
+    <div class="endpoint-head"><span class="method post">POST</span> <span class="endpoint-path">/api/v1/sessions/{id}/pair/phone</span></div>
+    <div class="endpoint-body">
+      <p>Buat pairing code dari nomor WhatsApp format internasional. Setelah mendapat kode, buka WhatsApp → Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon.</p>
+<pre>curl -X POST {{.BaseURL}}/api/v1/sessions/SESSION_ID/pair/phone \
+  -H "X-API-Key: YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "628123456789"}'
+
+{
+  "success": true,
+  "data": {
+    "code": "ABCD-EFGH",
+    "status": "pair_code_ready"
+  }
+}</pre>
+      <p><small>Kode bersifat sementara dan tidak disimpan ke database.</small></p>
     </div>
   </div>
 
@@ -146,7 +172,7 @@
   </div>
 
   <div class="endpoint">
-    <div class="endpoint-head"><span class="method get">GET</span> <span class="endpoint-path">/api/v1/sessions/{id}/qr</span></div>
+    <div class="endpoint-head"><span class="method get">GET</span> <span class="endpoint-path">/api/v1/sessions/{id}/pair/qr</span></div>
     <div class="endpoint-body">
       <p>Ambil QR code (JSON). Field <code>image_base64</code> = PNG siap tampil.</p>
 <pre>{

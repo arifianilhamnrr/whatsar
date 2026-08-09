@@ -81,7 +81,8 @@ SessionManager.SendText() → kirim pesan
 | `GET` | `/api/v1/sessions` | List semua session |
 | `GET` | `/api/v1/sessions/{id}` | Detail session |
 | `DELETE` | `/api/v1/sessions/{id}` | Hapus session |
-| `GET` | `/api/v1/sessions/{id}/qr` | Ambil QR (base64 / PNG) |
+| `GET` | `/api/v1/sessions/{id}/pair/qr` | Aktifkan pairing QR dan ambil QR (base64 / PNG) |
+| `POST` | `/api/v1/sessions/{id}/pair/phone` | Buat pairing code dari nomor WhatsApp |
 | `GET` | `/api/v1/sessions/{id}/status` | Status koneksi |
 | `POST` | `/api/v1/messages/send` | Kirim pesan |
 | `GET` | `/api/v1/messages` | Riwayat pesan (paginated) |

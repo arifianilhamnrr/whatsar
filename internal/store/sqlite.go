@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -103,5 +104,17 @@ func (db *DB) migrate(ctx context.Context) error {
 			return fmt.Errorf("migrate: %w", err)
 		}
 	}
+	for _, stmt := range []string{
+		`ALTER TABLE sessions ADD COLUMN device_preset TEXT NOT NULL DEFAULT 'chrome-linux'`,
+		`ALTER TABLE sessions ADD COLUMN device_version TEXT NOT NULL DEFAULT '1.0'`,
+	} {
+		if _, err := db.conn.ExecContext(ctx, stmt); err != nil && !isDuplicateColumnError(err) {
+			return fmt.Errorf("migrate: %w", err)
+		}
+	}
 	return nil
+}
+
+func isDuplicateColumnError(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "duplicate column name")
 }

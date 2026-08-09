@@ -320,13 +320,13 @@ Event Handler
 ### Pairing QR (Admin → WhatsApp)
 
 ```
-Browser GET /admin/sessions/new
+Browser GET /admin/sessions/{id}/pair/qr
   ▼
 Admin Handler → Session Manager.Create()
   ▼
 whatsmeow → generate QR channel
   ▼
-Render template dengan <img src="/admin/sessions/{id}/qr">
+Render QR dari polling `/admin/sessions/{id}/qr-partial`
   │
   │ HTMX polling setiap 3s
   ▼
@@ -335,6 +335,8 @@ GET /admin/sessions/{id}/status
   ▼
 Credential disimpan ke SQLite → session aktif
 ```
+
+Pairing nomor menggunakan halaman terpisah `GET /admin/sessions/{id}/pair/phone`. Halaman tersebut memanggil `POST /admin/sessions/{id}/pair/phone` untuk membuat kode yang dimasukkan di aplikasi WhatsApp.
 
 ---
 

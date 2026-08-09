@@ -70,12 +70,18 @@ Health check + statistik.
 
 #### `POST /api/v1/sessions`
 
-Buat session baru untuk pairing QR.
+Buat session baru untuk pairing menggunakan QR atau nomor telepon.
 
 **Body:**
 ```json
-{ "name": "notif-toko" }
+{
+  "name": "notif-toko",
+  "device_preset": "safari-mac",
+  "device_version": "26.5"
+}
 ```
+
+`device_preset` opsional: `chrome-linux` (default), `safari-mac`, `chrome-windows`, `firefox-linux`, `firefox-windows`, atau `edge-windows`. Identitas yang dipilih digunakan oleh pairing QR maupun nomor.
 
 #### `GET /api/v1/sessions`
 
@@ -89,9 +95,25 @@ Detail session.
 
 Cek status koneksi sebelum kirim pesan.
 
-#### `GET /api/v1/sessions/{id}/qr`
+#### `GET /api/v1/sessions/{id}/pair/qr`
 
 Ambil QR code (field `image_base64` = PNG).
+
+Alias kompatibilitas: `GET /api/v1/sessions/{id}/qr`.
+
+#### `POST /api/v1/sessions/{id}/pair/phone`
+
+Buat pairing code menggunakan nomor WhatsApp dalam format internasional. Masukkan kode yang dikembalikan di aplikasi WhatsApp melalui **Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon**.
+
+**Body:**
+```json
+{ "phone": "628123456789" }
+```
+
+**Response data:**
+```json
+{ "code": "ABCD-EFGH", "status": "pair_code_ready" }
+```
 
 #### `DELETE /api/v1/sessions/{id}`
 

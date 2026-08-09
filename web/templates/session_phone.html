@@ -1,0 +1,37 @@
+{{define "session_phone"}}
+{{template "layout_head" .}}
+<header>
+  <h1>Hubungkan via Nomor</h1>
+  <p>Dapatkan pairing code untuk dimasukkan di aplikasi WhatsApp.</p>
+</header>
+
+<article>
+  <p>Session: <span class="mono">{{.SessionID}}</span></p>
+
+  <div id="status-box"
+       hx-get="/admin/sessions/{{.SessionID}}/status-partial"
+       hx-trigger="load, every 3s"
+       hx-swap="innerHTML">
+    Memuat status...
+  </div>
+
+  <form hx-post="/admin/sessions/{{.SessionID}}/pair/phone"
+        hx-target="#pair-code-box"
+        hx-swap="innerHTML"
+        hx-disabled-elt="find button"
+        style="margin-top: 1.5rem;">
+    <label>Nomor WhatsApp
+      <input type="tel" name="phone" inputmode="numeric" placeholder="628123456789" pattern="\+?[0-9]{8,15}" required>
+      <small>Format internasional tanpa spasi atau awalan 0.</small>
+    </label>
+    <button type="submit">Buat Pairing Code</button>
+  </form>
+  <div id="pair-code-box"></div>
+
+  <div class="actions" style="margin-top: 1.5rem;">
+    <a href="/admin/sessions/{{.SessionID}}">Detail session</a>
+    <a href="/admin/sessions/{{.SessionID}}/pair/qr">Pakai QR code</a>
+  </div>
+</article>
+{{template "layout_foot" .}}
+{{end}}

@@ -40,8 +40,8 @@ type SessionInfo struct {
 }
 
 type DashboardData struct {
-	Stats          DashboardStats `json:"stats"`
-	Sessions       []SessionInfo  `json:"sessions"`
+	Stats          DashboardStats            `json:"stats"`
+	Sessions       []SessionInfo             `json:"sessions"`
 	RecentMessages []*appstore.MessageRecord `json:"recent_messages"`
 }
 
@@ -79,7 +79,7 @@ func (m *Manager) GetDashboard(ctx context.Context) (*DashboardData, error) {
 			} else {
 				data.Stats.Disconnected++
 			}
-		case string(StatusQRReady), string(StatusConnecting), string(StatusCreated):
+		case string(StatusQRReady), string(StatusPairCode), string(StatusConnecting), string(StatusCreated):
 			data.Stats.WaitingQR++
 		case string(StatusFailed), string(StatusStopped):
 			data.Stats.Failed++

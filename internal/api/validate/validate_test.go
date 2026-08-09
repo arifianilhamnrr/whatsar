@@ -36,6 +36,19 @@ func TestRecipient(t *testing.T) {
 	}
 }
 
+func TestPairingPhone(t *testing.T) {
+	for _, phone := range []string{"628123456789", "+628123456789"} {
+		if err := PairingPhone(phone); err != nil {
+			t.Errorf("%q: %v", phone, err)
+		}
+	}
+	for _, phone := range []string{"08123456789", "62812 345", "123", ""} {
+		if err := PairingPhone(phone); err == nil {
+			t.Errorf("%q: expected error", phone)
+		}
+	}
+}
+
 func TestMessageType(t *testing.T) {
 	for _, tpe := range []string{"text", "image", "document", ""} {
 		if _, err := MessageType(tpe); err != nil {

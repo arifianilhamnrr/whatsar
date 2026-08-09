@@ -3,8 +3,10 @@ package admin
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/whatsar/whatsar/internal/api/validate"
 	"github.com/whatsar/whatsar/internal/config"
 	"github.com/whatsar/whatsar/internal/httputil"
 	"github.com/whatsar/whatsar/internal/wa"
@@ -62,34 +64,51 @@ func (h *Handler) SessionsPartial(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) NewSessionPage(w http.ResponseWriter, r *http.Request) {
 	h.Render.Render(w, "session_new", map[string]any{
-		"Title":     "Session Baru",
-		"SessionID": "",
+		"Title": "Session Baru",
 	})
 }
 
 func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	name := r.FormValue("name")
-	sess, err := h.Mgr.Create(r.Context(), name)
-	if err != nil {
+	method := r.FormValue("method")
+	if method != "qr" && method != "phone" {
 		h.Render.Render(w, "session_new", map[string]any{
-			"Title":     "Session Baru",
-			"SessionID": "",
-			"Error":     err.Error(),
+			"Title": "Session Baru",
+			"Error": "pilih metode pairing QR atau nomor telepon",
 		})
 		return
 	}
-	http.Redirect(w, r, "/admin/sessions/new?id="+sess.ID, http.StatusSeeOther)
+	sess, err := h.Mgr.CreateWithDevice(r.Context(), name, wa.DeviceProfile{
+		Preset:  r.FormValue("device_preset"),
+		Version: r.FormValue("device_version"),
+	})
+	if err != nil {
+		h.Render.Render(w, "session_new", map[string]any{
+			"Title": "Session Baru",
+			"Error": err.Error(),
+		})
+		return
+	}
+	http.Redirect(w, r, "/admin/sessions/"+sess.ID+"/pair/"+method, http.StatusSeeOther)
 }
 
-func (h *Handler) NewSessionQR(w http.ResponseWriter, r *http.Request) {
-	id := r.URL.Query().Get("id")
-	if id == "" {
-		h.NewSessionPage(w, r)
+func (h *Handler) PairQRPage(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := h.Mgr.UseQR(r.Context(), id); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	h.Render.Render(w, "session_new", map[string]any{
 		"Title":     "Scan QR",
+		"SessionID": id,
+	})
+}
+
+func (h *Handler) PairPhonePage(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	h.Render.Render(w, "session_phone", map[string]any{
+		"Title":     "Pairing Nomor Telepon",
 		"SessionID": id,
 	})
 }
@@ -139,6 +158,27 @@ func (h *Handler) QRPartial(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *Handler) PairPhone(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	_ = r.ParseForm()
+	phone := r.FormValue("phone")
+	if err := validate.PairingPhone(phone); err != nil {
+		h.Render.Render(w, "partials/pair_code_box.html", map[string]any{"Error": err.Error()})
+		return
+	}
+
+	code, err := h.Mgr.PairPhone(r.Context(), id, phone)
+	if err != nil {
+		h.Render.Render(w, "partials/pair_code_box.html", map[string]any{"Error": err.Error()})
+		return
+	}
+	h.Render.Render(w, "partials/pair_code_box.html", map[string]any{
+		"SessionID": id,
+		"Phone":     strings.TrimPrefix(phone, "+"),
+		"Code":      code,
+	})
+}
+
 func (h *Handler) StatusPartial(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	info, err := h.Mgr.GetSessionInfo(r.Context(), id)
@@ -157,7 +197,10 @@ func (h *Handler) StatusPartial(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) DeleteSession(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	_ = h.Mgr.Delete(r.Context(), id)
+	if err := h.Mgr.Delete(r.Context(), id); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -181,8 +224,8 @@ func (h *Handler) MessagesPage(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) DocsPage(w http.ResponseWriter, r *http.Request) {
 	h.Render.Render(w, "docs", map[string]any{
-		"Title":            "Dokumentasi API",
-		"BaseURL":          httputil.BaseURL(r, h.Cfg.PublicURL),
+		"Title":             "Dokumentasi API",
+		"BaseURL":           httputil.BaseURL(r, h.Cfg.PublicURL),
 		"PublicURLOverride": h.Cfg.PublicURL != "",
 	})
 }
