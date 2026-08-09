@@ -17,6 +17,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: true
+
+      - name: Test
+        run: go test ./...
 
       - name: Build release packages
         run: |
@@ -31,3 +35,4 @@ jobs:
             dist/packages/*.zip
             dist/packages/SHA256SUMS
           generate_release_notes: true
+          fail_on_unmatched_files: true

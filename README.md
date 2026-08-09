@@ -86,6 +86,8 @@ Install otomatis: download binary dari [GitHub Releases](https://github.com/arif
 
 > Release pertama: push tag `v0.1.0` → GitHub Actions build multi-arch (amd64, arm64, armv7, windows).
 
+Setiap tag `v*` otomatis menjalankan test, membuat package Linux amd64, Armbian ARM64/ARMv7, Windows amd64, checksum `SHA256SUMS`, lalu menerbitkannya ke GitHub Releases.
+
 ---
 
 ## Konfigurasi (`.env`)

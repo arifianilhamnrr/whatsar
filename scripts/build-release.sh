@@ -16,7 +16,7 @@ VER="${VERSION#v}"
 echo "Building Whatsar release ${VERSION} (package ${VER})..."
 
 make clean-dist 2>/dev/null || true
-make release
+make release VERSION="$VERSION"
 
 DIST="${ROOT}/dist"
 mkdir -p "$DIST/packages"
@@ -38,7 +38,16 @@ package_windows() {
     rm -rf "$tmp"
     mkdir -p "$tmp"
     cp "${DIST}/${bin}" "${tmp}/whatsar.exe"
-    (cd "$tmp" && zip -q "../packages/${name}.zip" whatsar.exe)
+    if command -v zip >/dev/null 2>&1; then
+        (cd "$tmp" && zip -q "../packages/${name}.zip" whatsar.exe)
+    elif command -v 7z >/dev/null 2>&1; then
+        (cd "$tmp" && 7z a -bd -y "../packages/${name}.zip" whatsar.exe >/dev/null)
+    elif command -v bsdtar >/dev/null 2>&1; then
+        (cd "$tmp" && bsdtar -a -cf "../packages/${name}.zip" whatsar.exe)
+    else
+        echo "ERROR: zip, 7z, atau bsdtar diperlukan untuk package Windows" >&2
+        exit 1
+    fi
     rm -rf "$tmp"
     echo "  → packages/${name}.zip"
 }
