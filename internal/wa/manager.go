@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -17,31 +18,48 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	waLog "go.mau.fi/whatsmeow/util/log"
 
+	"github.com/whatsar/whatsar/internal/netguard"
 	appstore "github.com/whatsar/whatsar/internal/store"
 )
 
 type MessageHandler func(IncomingMessage)
+type EventHandler func(WebhookEvent)
 
 type Manager struct {
-	container *sqlstore.Container
-	db        *appstore.DB
-	sessions  map[string]*Session
-	mu        sync.RWMutex
-	loadMu    sync.Mutex
-	log       waLog.Logger
-	maxSess   int
-	onMessage MessageHandler
-	dataDir   string
-	lockFile  *os.File
-	dbQueue   chan func()
+	container          *sqlstore.Container
+	db                 *appstore.DB
+	sessions           map[string]*Session
+	mu                 sync.RWMutex
+	loadMu             sync.Mutex
+	log                waLog.Logger
+	maxSess            int
+	onMessage          MessageHandler
+	onEvent            EventHandler
+	dataDir            string
+	publicURL          string
+	allowPrivateURLs   bool
+	mediaMaxMB         int
+	mediaRetentionDays int
+	httpClient         *http.Client
+	lockFile           *os.File
+
+	dbMu     sync.RWMutex
+	dbClosed bool
+	dbQueue  chan func()
+	dbDone   chan struct{}
 }
 
 type Options struct {
-	DataDir     string
-	AppDBPath   string
-	MaxSessions int
-	LogLevel    string
-	OnMessage   MessageHandler
+	DataDir            string
+	AppDBPath          string
+	MaxSessions        int
+	LogLevel           string
+	PublicURL          string
+	AllowPrivateURLs   bool
+	MediaMaxMB         int
+	MediaRetentionDays int
+	OnMessage          MessageHandler
+	OnEvent            EventHandler
 }
 
 func NewManager(opts Options) (*Manager, error) {
@@ -50,6 +68,12 @@ func NewManager(opts Options) (*Manager, error) {
 	}
 	if opts.MaxSessions < 0 {
 		opts.MaxSessions = 5
+	}
+	if opts.MediaMaxMB <= 0 {
+		opts.MediaMaxMB = 25
+	}
+	if opts.MediaRetentionDays < 0 {
+		opts.MediaRetentionDays = 30
 	}
 
 	log := waLog.Stdout("WhatsApp", opts.LogLevel, true)
@@ -85,18 +109,26 @@ func NewManager(opts Options) (*Manager, error) {
 		return nil, fmt.Errorf("app store: %w", err)
 	}
 
+	dbQueue := make(chan func(), 256)
 	m := &Manager{
-		container: container,
-		db:        db,
-		sessions:  make(map[string]*Session),
-		log:       log,
-		maxSess:   opts.MaxSessions,
-		onMessage: opts.OnMessage,
-		dataDir:   opts.DataDir,
-		lockFile:  lockFile,
-		dbQueue:   make(chan func(), 256),
+		container:          container,
+		db:                 db,
+		sessions:           make(map[string]*Session),
+		log:                log,
+		maxSess:            opts.MaxSessions,
+		onMessage:          opts.OnMessage,
+		onEvent:            opts.OnEvent,
+		dataDir:            opts.DataDir,
+		publicURL:          opts.PublicURL,
+		allowPrivateURLs:   opts.AllowPrivateURLs,
+		mediaMaxMB:         opts.MediaMaxMB,
+		mediaRetentionDays: opts.MediaRetentionDays,
+		httpClient:         netguard.NewHTTPClient(30*time.Second, opts.AllowPrivateURLs),
+		lockFile:           lockFile,
+		dbQueue:            dbQueue,
+		dbDone:             make(chan struct{}),
 	}
-	go m.runDBQueue()
+	go m.runDBQueue(dbQueue)
 
 	if err := m.restoreSessions(context.Background()); err != nil {
 		m.Close()
@@ -104,6 +136,21 @@ func NewManager(opts Options) (*Manager, error) {
 	}
 
 	return m, nil
+}
+
+func (m *Manager) AllowPrivateURLs() bool { return m.allowPrivateURLs }
+
+func (m *Manager) mediaMaxBytes() int64 {
+	if m.mediaMaxMB <= 0 {
+		return 25 << 20
+	}
+	return int64(m.mediaMaxMB) << 20
+}
+
+func (m *Manager) emitEvent(evt WebhookEvent) {
+	if m.onEvent != nil {
+		m.onEvent(evt)
+	}
 }
 
 func (m *Manager) restoreSessions(ctx context.Context) error {
@@ -144,7 +191,7 @@ func (m *Manager) restoreSession(ctx context.Context, rec *appstore.SessionRecor
 	if err != nil {
 		return err
 	}
-	_, err = m.startSessionWithDevice(ctx, rec.ID, rec.Name, device, rec.Phone, identity)
+	_, err = m.startSessionWithDevice(ctx, rec.ID, rec.Name, device, rec.Phone, identity, StatusConnecting)
 	return err
 }
 
@@ -173,7 +220,7 @@ func (m *Manager) CreateWithDevice(ctx context.Context, name string, profile Dev
 		return nil, err
 	}
 
-	sess, err := m.startSessionWithDevice(ctx, id, name, device, "", identity)
+	sess, err := m.startSessionWithDevice(ctx, id, name, device, "", identity, StatusCreated)
 	if err != nil {
 		_ = m.db.DeleteSession(ctx, id)
 		return nil, err
@@ -196,19 +243,124 @@ func (m *Manager) Connect(ctx context.Context, sessionID string) error {
 	return sess.connect(ctx)
 }
 
-func (m *Manager) startSession(ctx context.Context, id, name string, device *store.Device, phone string) (*Session, error) {
-	identity, _ := resolveDeviceProfile(DeviceProfile{})
-	return m.startSessionWithDevice(ctx, id, name, device, phone, identity)
+// Reconnect reloads a session from DB (even if stopped/failed/logged out) and connects it.
+func (m *Manager) Reconnect(ctx context.Context, sessionID string) (*Session, error) {
+	m.loadMu.Lock()
+	defer m.loadMu.Unlock()
+
+	rec, err := m.db.GetSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if rec == nil {
+		return nil, fmt.Errorf("session %s tidak ditemukan", sessionID)
+	}
+
+	if existing, err := m.Get(sessionID); err == nil {
+		if existing.IsConnected() {
+			return existing, nil
+		}
+		existing.gracefulDisconnect()
+		m.mu.Lock()
+		delete(m.sessions, sessionID)
+		m.mu.Unlock()
+	}
+
+	if err := m.checkCanAddSession(); err != nil {
+		return nil, err
+	}
+
+	identity, err := resolveDeviceProfile(DeviceProfile{Preset: rec.DevicePreset, Version: rec.DeviceVersion})
+	if err != nil {
+		return nil, err
+	}
+
+	var device *store.Device
+	if rec.WAJID != "" {
+		if jid, parseErr := types.ParseJID(rec.WAJID); parseErr == nil {
+			device, _ = m.container.GetDevice(ctx, jid)
+		}
+	}
+	phone := rec.Phone
+	initialStatus := StatusConnecting
+	if device == nil {
+		device = m.container.NewDevice()
+		phone = ""
+		initialStatus = StatusCreated
+	}
+
+	sess, err := m.startSessionWithDevice(ctx, rec.ID, rec.Name, device, phone, identity, initialStatus)
+	if err != nil {
+		return nil, err
+	}
+
+	go func() {
+		if err := sess.connect(context.Background()); err != nil {
+			m.log.Errorf("[%s] reconnect error: %v", rec.ID, err)
+		}
+	}()
+	return sess, nil
 }
 
-func (m *Manager) startSessionWithDevice(ctx context.Context, id, name string, device *store.Device, phone string, identity deviceIdentity) (*Session, error) {
+// Disconnect temporarily stops a session without logging out from WhatsApp or deleting history.
+func (m *Manager) Disconnect(ctx context.Context, sessionID string) error {
+	m.loadMu.Lock()
+	defer m.loadMu.Unlock()
+
+	rec, err := m.db.GetSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if rec == nil {
+		return fmt.Errorf("session %s tidak ditemukan", sessionID)
+	}
+
+	if sess, err := m.Get(sessionID); err == nil {
+		sess.disconnect()
+		m.mu.Lock()
+		delete(m.sessions, sessionID)
+		m.mu.Unlock()
+	}
+	return m.db.UpdateSessionStatus(ctx, sessionID, string(StatusStopped))
+}
+
+// Logout unlinks the WhatsApp device while preserving the session record and message history.
+func (m *Manager) Logout(ctx context.Context, sessionID string) error {
+	m.loadMu.Lock()
+	defer m.loadMu.Unlock()
+
+	rec, err := m.db.GetSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if rec == nil {
+		return fmt.Errorf("session %s tidak ditemukan", sessionID)
+	}
+
+	if sess, err := m.Get(sessionID); err == nil {
+		if sess.client != nil && sess.client.Store.ID != nil {
+			_ = sess.client.Logout(ctx)
+		}
+		sess.disconnect()
+		m.mu.Lock()
+		delete(m.sessions, sessionID)
+		m.mu.Unlock()
+	}
+
+	if rec.WAJID != "" {
+		m.deleteDeviceByJID(ctx, rec.WAJID)
+	}
+	return m.db.ClearSessionPairing(ctx, sessionID, string(StatusStopped))
+}
+
+func (m *Manager) startSessionWithDevice(ctx context.Context, id, name string, device *store.Device, phone string, identity deviceIdentity, initialStatus Status) (*Session, error) {
 	client := newClient(device, m.log.Sub(id[:8]))
 	configureClientDevice(client, identity)
 	sess := &Session{
 		ID:      id,
 		Name:    name,
 		client:  client,
-		state:   StatusCreated,
+		state:   initialStatus,
 		phone:   phone,
 		qrReady: make(chan struct{}),
 		device:  identity,
@@ -221,10 +373,6 @@ func (m *Manager) startSessionWithDevice(ctx context.Context, id, name string, d
 	m.mu.Lock()
 	m.sessions[id] = sess
 	m.mu.Unlock()
-
-	if phone != "" {
-		sess.setStatus(StatusConnected)
-	}
 
 	return sess, nil
 }
@@ -285,11 +433,6 @@ func (m *Manager) EnsureLoaded(ctx context.Context, id string) (*Session, error)
 		return m.Get(id)
 	}
 
-	switch rec.Status {
-	case string(StatusFailed), string(StatusStopped):
-		return nil, fmt.Errorf("session sudah gagal — buat session baru")
-	}
-
 	if err := m.checkCanAddSession(); err != nil {
 		return nil, err
 	}
@@ -299,7 +442,7 @@ func (m *Manager) EnsureLoaded(ctx context.Context, id string) (*Session, error)
 		return nil, err
 	}
 	device := m.container.NewDevice()
-	sess, err := m.startSessionWithDevice(ctx, id, rec.Name, device, "", identity)
+	sess, err := m.startSessionWithDevice(ctx, id, rec.Name, device, "", identity, StatusCreated)
 	if err != nil {
 		return nil, err
 	}
@@ -340,31 +483,58 @@ func (m *Manager) Delete(ctx context.Context, sessionID string) error {
 	m.loadMu.Lock()
 	defer m.loadMu.Unlock()
 
+	rec, _ := m.db.GetSession(ctx, sessionID)
 	if err := m.db.DeleteSession(ctx, sessionID); err != nil {
 		return err
 	}
 
 	if sess, err := m.Get(sessionID); err == nil {
-		if sess.client.Store.ID != nil {
+		if sess.client != nil && sess.client.Store.ID != nil {
 			_ = sess.client.Logout(ctx)
-		} else {
-			sess.disconnect()
 		}
+		sess.disconnect()
 		m.mu.Lock()
 		delete(m.sessions, sessionID)
 		m.mu.Unlock()
 	}
+
+	if rec != nil && rec.WAJID != "" {
+		m.deleteDeviceByJID(ctx, rec.WAJID)
+	}
+	m.deleteSessionMediaFiles(sessionID)
 	return nil
 }
 
-func (m *Manager) runDBQueue() {
-	for fn := range m.dbQueue {
+func (m *Manager) deleteDeviceByJID(ctx context.Context, rawJID string) {
+	jid, err := types.ParseJID(rawJID)
+	if err != nil {
+		return
+	}
+	dev, err := m.container.GetDevice(ctx, jid)
+	if err == nil && dev != nil {
+		_ = m.container.DeleteDevice(ctx, dev)
+	}
+}
+
+func (m *Manager) runDBQueue(q <-chan func()) {
+	defer close(m.dbDone)
+	for fn := range q {
 		fn()
 	}
 }
 
 func (m *Manager) dbAsync(fn func()) {
-	m.dbQueue <- fn
+	m.dbMu.RLock()
+	defer m.dbMu.RUnlock()
+	if m.dbClosed || m.dbQueue == nil {
+		return
+	}
+	select {
+	case m.dbQueue <- fn:
+	default:
+		// Queue full; run synchronously to avoid dropping DB writes.
+		fn()
+	}
 }
 
 func (m *Manager) Shutdown(ctx context.Context) {
@@ -383,29 +553,27 @@ func (m *Manager) Shutdown(ctx context.Context) {
 }
 
 func (m *Manager) drainDBQueue(ctx context.Context) {
-	if m.dbQueue == nil {
+	m.dbMu.Lock()
+	if m.dbClosed || m.dbQueue == nil {
+		m.dbMu.Unlock()
 		return
 	}
-	for {
+	m.dbClosed = true
+	q := m.dbQueue
+	m.dbQueue = nil
+	close(q)
+	m.dbMu.Unlock()
+
+	if m.dbDone != nil {
 		select {
+		case <-m.dbDone:
 		case <-ctx.Done():
-			return
-		case fn, ok := <-m.dbQueue:
-			if !ok {
-				return
-			}
-			fn()
-		default:
-			return
 		}
 	}
 }
 
 func (m *Manager) Close() {
-	if m.dbQueue != nil {
-		close(m.dbQueue)
-		m.dbQueue = nil
-	}
+	m.drainDBQueue(context.Background())
 	if m.container != nil {
 		m.container.Close()
 	}

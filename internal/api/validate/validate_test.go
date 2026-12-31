@@ -22,6 +22,7 @@ func TestRecipient(t *testing.T) {
 		{"6281234567890", true},
 		{"+6281234567890", true},
 		{"120363123456789012@g.us", true},
+		{"628123456789-1601234567@g.us", true},
 		{"08xxx", false},
 		{"", false},
 	}
@@ -49,14 +50,38 @@ func TestPairingPhone(t *testing.T) {
 	}
 }
 
-func TestMessageType(t *testing.T) {
-	for _, tpe := range []string{"text", "image", "document", ""} {
+func TestMessageTypeAndCoordinates(t *testing.T) {
+	for _, tpe := range []string{"text", "image", "document", "video", "audio", "location", ""} {
 		if _, err := MessageType(tpe); err != nil {
 			t.Errorf("%q: %v", tpe, err)
 		}
 	}
-	if _, err := MessageType("video"); err == nil {
-		t.Fatal("video should fail")
+	if _, err := MessageType("poll"); err == nil {
+		t.Fatal("unsupported type should fail")
+	}
+
+	lat, lng := -6.2, 106.8
+	if err := Coordinates(&lat, &lng); err != nil {
+		t.Fatalf("valid coords failed: %v", err)
+	}
+	badLat := 95.0
+	if err := Coordinates(&badLat, &lng); err == nil {
+		t.Fatal("out-of-range latitude should fail")
+	}
+}
+
+func TestFilenameAndWebhookEvents(t *testing.T) {
+	if err := Filename("Invoice (Final) #1.pdf"); err != nil {
+		t.Fatalf("friendly filename should pass: %v", err)
+	}
+	if err := Filename("../secret.txt"); err == nil {
+		t.Fatal("traversal filename should fail")
+	}
+	if err := WebhookEvents([]string{"message.in", "message.status", "session.connected", "session.disconnected"}); err != nil {
+		t.Fatalf("supported events should pass: %v", err)
+	}
+	if err := WebhookEvents([]string{"invalid.event"}); err == nil {
+		t.Fatal("invalid event should fail")
 	}
 }
 

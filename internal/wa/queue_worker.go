@@ -2,6 +2,7 @@ package wa
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"time"
 
@@ -38,18 +39,31 @@ func (m *Manager) processQueueBatch(ctx context.Context) {
 }
 
 func (m *Manager) processQueueItem(ctx context.Context, item *store.QueueRecord) {
-	out := OutgoingMessage{
-		SessionID: item.SessionID,
-		To:        item.Recipient,
-		Type:      item.MsgType,
-		Text:      item.Body,
-		ImageURL:  item.MediaURL,
-		Caption:   item.Caption,
-		ReplyTo:   item.ReplyTo,
-		QuotedText: item.QuotedText,
+	var extra queueExtra
+	if item.ExtraJSON != "" {
+		_ = json.Unmarshal([]byte(item.ExtraJSON), &extra)
 	}
+
+	out := OutgoingMessage{
+		SessionID:       item.SessionID,
+		To:              item.Recipient,
+		Type:            item.MsgType,
+		Text:            item.Body,
+		Caption:         item.Caption,
+		FileName:        item.FileName,
+		MimeType:        item.MimeType,
+		PTT:             extra.PTT,
+		Latitude:        extra.Latitude,
+		Longitude:       extra.Longitude,
+		LocationName:    extra.LocationName,
+		LocationAddress: extra.LocationAddress,
+		ReplyTo:         item.ReplyTo,
+		QuotedText:      item.QuotedText,
+	}
+
 	switch item.MsgType {
 	case "image":
+		out.ImageURL = item.MediaURL
 		if item.MediaURL == "" && item.Body != "" {
 			out.ImageB64 = item.Body
 			out.Text = ""
@@ -58,8 +72,20 @@ func (m *Manager) processQueueItem(ctx context.Context, item *store.QueueRecord)
 		out.DocumentURL = item.MediaURL
 		if item.MediaURL == "" && item.Body != "" {
 			out.DocumentB64 = item.Body
+			out.Text = ""
 		}
-		out.FileName = item.Caption
+	case "video":
+		out.VideoURL = item.MediaURL
+		if item.MediaURL == "" && item.Body != "" {
+			out.VideoB64 = item.Body
+			out.Text = ""
+		}
+	case "audio":
+		out.AudioURL = item.MediaURL
+		if item.MediaURL == "" && item.Body != "" {
+			out.AudioB64 = item.Body
+			out.Text = ""
+		}
 	}
 
 	sess, err := m.Get(item.SessionID)
@@ -75,25 +101,17 @@ func (m *Manager) processQueueItem(ctx context.Context, item *store.QueueRecord)
 		return
 	}
 
-	attempts := item.Attempts + 1
-	if attempts >= item.MaxAttempts {
-		_ = m.db.MarkQueueFailed(ctx, item.ID, err.Error())
-		m.log.Errorf("[queue] %s gagal permanen: %v", item.ID[:8], err)
-		return
-	}
-
-	delay := time.Duration(math.Pow(2, float64(attempts))) * 30 * time.Second
-	next := time.Now().Add(delay)
-	_ = m.db.UpdateQueueAttempt(ctx, item.ID, attempts, next, err.Error())
-	m.log.Warnf("[queue] %s retry %d/%d dalam %s: %v", item.ID[:8], attempts, item.MaxAttempts, delay, err)
+	m.failQueueItem(ctx, item, err.Error())
 }
 
 func (m *Manager) failQueueItem(ctx context.Context, item *store.QueueRecord, msg string) {
 	attempts := item.Attempts + 1
 	if attempts >= item.MaxAttempts {
 		_ = m.db.MarkQueueFailed(ctx, item.ID, msg)
+		m.log.Errorf("[queue] %s gagal permanen: %s", item.ID[:8], msg)
 		return
 	}
 	delay := time.Duration(math.Pow(2, float64(attempts))) * 30 * time.Second
-	_ = m.db.UpdateQueueAttempt(ctx, item.ID, attempts, time.Now().Add(delay), msg)
+	_ = m.db.UpdateQueueAttempt(ctx, item.ID, attempts, time.Now().UTC().Add(delay), msg)
+	m.log.Warnf("[queue] %s retry %d/%d dalam %s: %s", item.ID[:8], attempts, item.MaxAttempts, delay, msg)
 }

@@ -1,7 +1,9 @@
 {{define "partials/send_result.html"}}
 {{if .Error}}
-<p style="color:crimson;">❌ {{.Error}}</p>
+<div class="alert alert-err">{{.Error}}</div>
+{{else if .Queued}}
+<div class="alert alert-info">Masuk antrian retry (queue id: <code class="font-mono">{{.QueueID}}</code>).</div>
 {{else}}
-<p style="color:green;">✅ Terkirim (id: <span class="mono">{{.MessageID}}</span>)</p>
+<div class="alert alert-ok">Pesan terkirim (message id: <code class="font-mono">{{.MessageID}}</code>).</div>
 {{end}}
 {{end}}

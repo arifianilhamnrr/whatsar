@@ -1,302 +1,140 @@
+{{define "nav_items"}}
+<nav class="flex flex-col gap-1" aria-label="Menu utama">
+  <a href="/admin" class="nav-link {{if eq .ActiveNav "dashboard"}}nav-link-active{{end}}" {{if eq .ActiveNav "dashboard"}}aria-current="page"{{end}}>
+    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+    <span>Dashboard</span>
+  </a>
+  <a href="/admin/sessions/new" class="nav-link {{if eq .ActiveNav "sessions"}}nav-link-active{{end}}" {{if eq .ActiveNav "sessions"}}aria-current="page"{{end}}>
+    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+    <span>Session Baru</span>
+  </a>
+  <a href="/admin/messages" class="nav-link {{if eq .ActiveNav "messages"}}nav-link-active{{end}}" {{if eq .ActiveNav "messages"}}aria-current="page"{{end}}>
+    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>Log Pesan</span>
+  </a>
+  <a href="/admin/queue" class="nav-link {{if eq .ActiveNav "queue"}}nav-link-active{{end}}" {{if eq .ActiveNav "queue"}}aria-current="page"{{end}}>
+    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+    <span>Antrian Retry</span>
+  </a>
+  <a href="/admin/webhooks" class="nav-link {{if eq .ActiveNav "webhooks"}}nav-link-active{{end}}" {{if eq .ActiveNav "webhooks"}}aria-current="page"{{end}}>
+    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+    <span>Webhook</span>
+  </a>
+  <a href="/admin/docs" class="nav-link {{if eq .ActiveNav "docs"}}nav-link-active{{end}}" {{if eq .ActiveNav "docs"}}aria-current="page"{{end}}>
+    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+    <span>Dokumentasi</span>
+  </a>
+  <a href="/admin/settings" class="nav-link {{if eq .ActiveNav "settings"}}nav-link-active{{end}}" {{if eq .ActiveNav "settings"}}aria-current="page"{{end}}>
+    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>Pengaturan</span>
+  </a>
+</nav>
+{{end}}
+
+{{define "theme_button"}}
+<button type="button" data-theme-toggle class="btn btn-ghost btn-sm" aria-label="Ubah tema">
+  <svg data-icon-sun class="hidden h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+  <svg data-icon-moon class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+</button>
+{{end}}
+
 {{define "layout_head"}}
 <!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="csrf-token" content="{{.CSRFToken}}">
+  <script>
+    (function(){try{var s=localStorage.getItem("color-scheme");var m=document.querySelector('meta[name="color-scheme"]');if(s==="dark"||s==="light"){m.content=s;}var d=s==="dark"||(s!=="light"&&matchMedia("(prefers-color-scheme:dark)").matches);if(d)document.documentElement.classList.add("dark");}catch(e){}})();
+  </script>
   <title>{{.Title}} — Whatsar</title>
-  <link rel="stylesheet" href="/static/pico.min.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23059669'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='18' fill='white'%3EW%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/admin.js" defer></script>
-  <style>
-    :root { --pico-font-size: 15px; }
-    nav ul { margin-bottom: 0; }
-    .badge { padding: .15rem .5rem; border-radius: 4px; font-size: .75rem; background: var(--pico-muted-border-color); }
-    .badge.ok { background: #d1fae5; color: #065f46; }
-    .badge.warn { background: #fef3c7; color: #92400e; }
-    .badge.err { background: #fee2e2; color: #991b1b; }
-    .qr-img { max-width: 280px; background: #fff; padding: 1rem; border-radius: 8px; }
-    .pair-code-card { margin-top: 1rem; padding: 1rem; border: 1px solid var(--pico-primary); border-radius: 8px; }
-    .pair-code { margin: .75rem 0; font: 700 2rem/1.2 monospace; letter-spacing: .15em; color: var(--pico-primary); }
-    .pair-methods { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-    .pair-methods button { min-height: 7rem; display: flex; flex-direction: column; justify-content: center; }
-    .pair-methods small { display: block; margin-top: .35rem; color: inherit; opacity: .8; }
-    .confirm-dialog { width: min(30rem, calc(100% - 2rem)); padding: 0; border: 0; border-radius: 12px; }
-    .confirm-dialog::backdrop { background: rgb(15 23 42 / .62); backdrop-filter: blur(2px); }
-    .confirm-dialog__body { padding: 1.5rem; }
-    .confirm-dialog__body h3 { margin: 0 0 .5rem; }
-    .confirm-dialog__body p { margin: 0; color: var(--pico-muted-color); }
-    .confirm-dialog__actions { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
-    .confirm-dialog__actions button { margin: 0; width: auto; }
-    .mono { font-family: monospace; font-size: .85rem; }
-    main { margin-top: 1.5rem; }
-    .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-    table { font-size: .9rem; }
-    table td { vertical-align: middle; }
-    article header { margin-bottom: .25rem; font-size: .8rem; color: var(--pico-muted-color); }
-    article h2 { font-size: 1.8rem; }
-    h3 { margin-bottom: .75rem; }
-
-    .sessions-panel { margin-bottom: 2rem; }
-    .sessions-panel__head {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 1rem; margin-bottom: .75rem;
-    }
-    .sessions-panel__head h3 { margin: 0; }
-    .table-wrap {
-      overflow-x: auto;
-      border: 1px solid var(--pico-muted-border-color);
-      border-radius: 8px;
-      background: var(--pico-card-background-color);
-    }
-    .sessions-table { margin: 0; width: 100%; border-collapse: collapse; }
-    .sessions-table thead th {
-      font-size: .72rem; font-weight: 600; text-transform: uppercase;
-      letter-spacing: .04em; color: var(--pico-muted-color);
-      padding: .65rem .85rem; border-bottom: 1px solid var(--pico-muted-border-color);
-      white-space: nowrap; background: var(--pico-card-sectioning-background-color);
-    }
-    .sessions-table tbody td {
-      padding: .75rem .85rem;
-      border-bottom: 1px solid var(--pico-muted-border-color);
-      vertical-align: top;
-    }
-    .sessions-table tbody tr:last-child td { border-bottom: none; }
-    .sessions-table tbody tr:hover { background: var(--pico-card-sectioning-background-color); }
-    .cell-session strong { display: block; font-size: .95rem; }
-    .session-id {
-      display: inline-block; margin-top: .2rem;
-      font-size: .72rem; color: var(--pico-muted-color);
-    }
-    .cell-status { min-width: 8rem; white-space: nowrap; }
-    .status-line {
-      display: inline-flex; align-items: center; gap: .35rem; flex-wrap: nowrap;
-    }
-    .status-line .badge { margin: 0; white-space: nowrap; flex-shrink: 0; }
-    .status-dot {
-      width: .55rem; height: .55rem; border-radius: 50%; flex-shrink: 0;
-      background: #9ca3af;
-    }
-    .status-dot.online { background: #22c55e; box-shadow: 0 0 0 2px #d1fae5; }
-    .cell-phone { white-space: nowrap; }
-    .cell-phone .empty { color: var(--pico-muted-color); font-style: italic; font-size: .85rem; }
-    .cell-activity .counts { display: block; font-size: .82rem; white-space: nowrap; }
-    .cell-activity .last-msg {
-      display: block; margin-top: .25rem;
-      font-size: .78rem; color: var(--pico-muted-color);
-      max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .cell-actions { width: 1%; white-space: nowrap; }
-    .btn-group {
-      display: inline-flex; gap: .35rem; flex-wrap: nowrap; align-items: center;
-    }
-    .btn-sm {
-      margin: 0; padding: .28rem .55rem !important;
-      font-size: .75rem !important; line-height: 1.2;
-    }
-    .btn-sm.danger { --pico-color: #991b1b; }
-    .slot-bar {
-      margin-bottom: 1.25rem; padding: .65rem 1rem;
-      border-radius: 8px; font-size: .85rem;
-      background: var(--pico-card-sectioning-background-color);
-      border: 1px solid var(--pico-muted-border-color);
-    }
-    @media (max-width: 768px) {
-      .pair-methods { grid-template-columns: 1fr; }
-      .sessions-table .col-hide-sm { display: none; }
-      .cell-activity .last-msg { max-width: 8rem; }
-    }
-
-    .docs-nav {
-      display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem;
-      padding: .75rem; border-radius: 8px;
-      background: var(--pico-card-sectioning-background-color);
-      border: 1px solid var(--pico-muted-border-color);
-    }
-    .docs-nav a { font-size: .85rem; margin: 0; }
-    .docs-section { margin-bottom: 2.5rem; }
-    .docs-section h2 { font-size: 1.35rem; margin-bottom: .5rem; }
-    .docs-section h3 { font-size: 1.05rem; margin-top: 1.25rem; }
-    .endpoint {
-      border: 1px solid var(--pico-muted-border-color);
-      border-radius: 8px; margin: 1rem 0; overflow: hidden;
-    }
-    details.endpoint > summary { list-style: none; cursor: pointer; }
-    details.endpoint > summary::-webkit-details-marker { display: none; }
-    details.endpoint > summary::after {
-      content: "+"; margin-left: auto; font-size: 1.1rem; line-height: 1;
-      color: var(--pico-muted-color); transition: transform .15s ease;
-    }
-    details.endpoint[open] > summary::after { content: "−"; }
-    details.endpoint[open] > summary { border-bottom: 1px solid var(--pico-muted-border-color); }
-    .endpoint-head {
-      display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
-      padding: .6rem .85rem; font-size: .85rem;
-      background: var(--pico-card-sectioning-background-color);
-    }
-    .method {
-      font-family: monospace; font-weight: 700; font-size: .75rem;
-      padding: .15rem .45rem; border-radius: 4px; color: #fff;
-    }
-    .method.get { background: #2563eb; }
-    .method.post { background: #16a34a; }
-    .method.delete { background: #dc2626; }
-    .endpoint-path { font-family: monospace; font-size: .82rem; }
-    .endpoint-body { padding: .85rem; font-size: .9rem; }
-    .endpoint-body pre {
-      margin: .5rem 0 0; padding: .75rem 1rem;
-      border-radius: 6px; font-size: .78rem; line-height: 1.45;
-      background: #1e293b; color: #e2e8f0; overflow-x: auto;
-    }
-    .endpoint-body code {
-      font-family: monospace; font-size: .82rem;
-      background: var(--pico-card-sectioning-background-color);
-      padding: .1rem .35rem; border-radius: 3px;
-    }
-    .steps { counter-reset: step; list-style: none; padding: 0; }
-    .steps li {
-      counter-increment: step; position: relative;
-      padding: .5rem 0 .5rem 2.2rem; border-left: 2px solid var(--pico-muted-border-color);
-      margin-left: .75rem;
-    }
-    .steps li::before {
-      content: counter(step); position: absolute; left: -.85rem; top: .45rem;
-      width: 1.5rem; height: 1.5rem; border-radius: 50%;
-      background: var(--pico-primary); color: var(--pico-primary-inverse);
-      font-size: .75rem; font-weight: 700;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .steps li:last-child { border-left-color: transparent; }
-    .docs-table { font-size: .85rem; }
-    .docs-table th { font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; }
-    .tip {
-      padding: .75rem 1rem; border-radius: 8px; font-size: .88rem;
-      background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
-    }
-
-    .settings-stack { display: flex; flex-direction: column; gap: 1.25rem; }
-    .settings-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1.25rem;
-      align-items: stretch;
-    }
-    .settings-grid .settings-card {
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-    }
-    .settings-grid .settings-card__body {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-    }
-    .settings-card {
-      margin: 0; padding: 0;
-      border: 1px solid var(--pico-muted-border-color);
-      border-radius: 10px; overflow: hidden;
-      background: var(--pico-card-background-color);
-    }
-    .settings-card__head {
-      padding: 1rem 1.25rem;
-      border-bottom: 1px solid var(--pico-muted-border-color);
-      background: var(--pico-card-sectioning-background-color);
-    }
-    .settings-card__head h2 {
-      margin: 0 0 .25rem; font-size: 1.1rem; line-height: 1.3;
-    }
-    .settings-card__head p {
-      margin: 0; font-size: .85rem; color: var(--pico-muted-color);
-    }
-    .settings-card__body { padding: 1.25rem; }
-    .settings-card__body > *:first-child { margin-top: 0; }
-    .settings-card__body > *:last-child { margin-bottom: 0; }
-    .alert {
-      padding: .75rem 1rem; border-radius: 8px; font-size: .88rem;
-      border: 1px solid transparent; margin-bottom: 1rem;
-    }
-    .alert:last-child { margin-bottom: 0; }
-    .alert.ok { background: #f0fdf4; border-color: #86efac; color: #065f46; }
-    .alert.err { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
-    .key-current {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 1rem; flex-wrap: wrap;
-      padding: .75rem 1rem; margin-bottom: 1.25rem;
-      border-radius: 8px; font-size: .88rem;
-      background: var(--pico-card-sectioning-background-color);
-      border: 1px solid var(--pico-muted-border-color);
-    }
-    .key-current__label {
-      font-size: .72rem; text-transform: uppercase; letter-spacing: .04em;
-      color: var(--pico-muted-color); margin-bottom: .2rem;
-    }
-    .key-current__value { font-size: .95rem; word-break: break-all; }
-    .key-reveal {
-      padding: 1rem 1.15rem; border-radius: 8px; margin-bottom: 1.25rem;
-      background: #0f172a; border: 1px solid #334155; color: #e2e8f0;
-    }
-    .key-reveal__label { font-size: .75rem; color: #94a3b8; margin: 0 0 .5rem; }
-    .key-reveal__value {
-      margin: 0; padding: .65rem .75rem; border-radius: 6px;
-      background: #1e293b; font-size: .85rem; word-break: break-all;
-    }
-    .settings-pane {
-      padding: 1rem; border-radius: 8px;
-      border: 1px solid var(--pico-muted-border-color);
-      background: var(--pico-card-sectioning-background-color);
-    }
-    .settings-pane + .settings-pane { margin-top: .75rem; }
-    .settings-pane h3 {
-      margin: 0 0 .35rem; font-size: .92rem; font-weight: 600;
-    }
-    .settings-pane > p {
-      margin: 0 0 .85rem; font-size: .8rem; color: var(--pico-muted-color);
-    }
-    .settings-pane form { margin: 0; }
-    .settings-pane label { margin-bottom: .65rem; }
-    .settings-pane button { margin: 0; width: 100%; }
-    .settings-pane small {
-      display: block; margin-top: .5rem; font-size: .75rem;
-      color: var(--pico-muted-color);
-    }
-    .settings-form label { margin-bottom: .75rem; }
-    .settings-form button { margin-top: .15rem; width: 100%; }
-    .settings-footer {
-      display: flex; flex-wrap: wrap; gap: .75rem 1.25rem;
-      font-size: .88rem; margin-top: .5rem;
-    }
-    @media (max-width: 900px) {
-      .settings-grid { grid-template-columns: 1fr; }
-    }
-  </style>
 </head>
-<body>
-  <nav class="container">
-    <ul>
-      <li><strong>Whatsar</strong></li>
-    </ul>
-    <ul>
-      <li><a href="/admin">Dashboard</a></li>
-      <li><a href="/admin/sessions/new">+ Session</a></li>
-      <li><a href="/admin/messages">Pesan</a></li>
-      <li><a href="/admin/docs">Dokumentasi</a></li>
-      <li><a href="/admin/settings">Pengaturan</a></li>
-      <li><a href="/admin/logout">Logout</a></li>
-    </ul>
-  </nav>
-  <main class="container">
+<body class="min-h-screen">
+  <div class="flex min-h-screen">
+    <!-- Desktop Sidebar -->
+    <aside class="hidden lg:flex lg:w-60 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div class="flex h-14 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800">
+        <a href="/admin" class="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+          <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-xs font-extrabold text-white">W</span>
+          <span class="tracking-tight">Whatsar</span>
+        </a>
+        {{template "theme_button" .}}
+      </div>
+      <div class="flex-1 overflow-y-auto px-3 py-4">
+        {{template "nav_items" .}}
+      </div>
+      <div class="border-t border-slate-200 p-3 dark:border-slate-800">
+        <form method="POST" action="/admin/logout">
+          <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+          <button type="submit" class="btn btn-ghost w-full justify-start text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/50">
+            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span>Logout</span>
+          </button>
+        </form>
+      </div>
+    </aside>
+
+    <!-- Main shell -->
+    <div class="flex flex-1 flex-col lg:pl-60 min-w-0">
+      <!-- Mobile Topbar -->
+      <header class="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
+        <div class="flex items-center gap-2.5">
+          <button type="button" data-drawer-open class="btn btn-ghost btn-sm -ml-1.5" aria-label="Buka menu">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <a href="/admin" class="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+            <span class="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-600 text-[11px] font-extrabold text-white">W</span>
+            <span>Whatsar</span>
+          </a>
+        </div>
+        {{template "theme_button" .}}
+      </header>
+
+      <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
 {{end}}
 
 {{define "layout_foot"}}
-  </main>
-  <dialog id="confirm-dialog" class="confirm-dialog">
-    <div class="confirm-dialog__body">
-      <h3 data-confirm-title>Konfirmasi</h3>
-      <p data-confirm-message>Lanjutkan tindakan ini?</p>
-      <div class="confirm-dialog__actions">
-        <button type="button" class="secondary outline" onclick="this.closest('dialog').close()">Batal</button>
-        <button type="button" data-confirm-accept>Lanjutkan</button>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Navigation Drawer -->
+  <dialog id="mobile-drawer" aria-label="Menu navigasi" class="m-0 h-full max-h-none w-full max-w-none bg-transparent p-0">
+    <div data-drawer-sheet class="flex h-full w-68 max-w-[82vw] flex-col bg-white shadow-2xl dark:bg-slate-900">
+      <div class="flex h-14 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800">
+        <a href="/admin" class="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+          <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-xs font-extrabold text-white">W</span>
+          <span>Whatsar</span>
+        </a>
+        <button type="button" data-drawer-close autofocus class="btn btn-ghost btn-sm" aria-label="Tutup menu">✕</button>
       </div>
+      <div class="flex-1 overflow-y-auto px-3 py-4">
+        {{template "nav_items" .}}
+      </div>
+      <div class="border-t border-slate-200 p-3 dark:border-slate-800">
+        <form method="POST" action="/admin/logout">
+          <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+          <button type="submit" class="btn btn-ghost w-full justify-start text-rose-600 dark:text-rose-400">Logout</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Confirmation Dialog -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" class="m-auto w-[min(28rem,calc(100%-2rem))] rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+    <div class="p-5">
+      <h2 id="confirm-title" data-confirm-title class="text-base font-semibold">Konfirmasi</h2>
+      <p data-confirm-message class="mt-2 text-sm text-slate-600 dark:text-slate-400">Lanjutkan tindakan ini?</p>
+      <form method="dialog" class="mt-5 flex justify-end gap-2">
+        <button type="submit" value="cancel" autofocus class="btn btn-secondary">Batal</button>
+        <button type="button" data-confirm-accept class="btn btn-danger-solid">Lanjutkan</button>
+      </form>
     </div>
   </dialog>
 </body>

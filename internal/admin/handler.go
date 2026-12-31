@@ -2,22 +2,44 @@ package admin
 
 import (
 	"context"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/whatsar/whatsar/internal/api/validate"
 	"github.com/whatsar/whatsar/internal/config"
 	"github.com/whatsar/whatsar/internal/httputil"
+	"github.com/whatsar/whatsar/internal/store"
 	"github.com/whatsar/whatsar/internal/wa"
+	"github.com/whatsar/whatsar/internal/webhook"
 )
 
 type Handler struct {
-	Cfg    *config.Config
-	Mgr    *wa.Manager
-	Render *Renderer
-	Auth   *PasswordStore
-	Keys   *APIKeyStore
+	Cfg        *config.Config
+	Mgr        *wa.Manager
+	Dispatcher *webhook.Dispatcher
+	Render     *Renderer
+	Auth       *PasswordStore
+	Keys       *APIKeyStore
+}
+
+func (h *Handler) pageData(r *http.Request, active, title string, extra map[string]any) map[string]any {
+	data := map[string]any{
+		"Title":     title,
+		"ActiveNav": active,
+		"CSRFToken": CSRFToken(r),
+	}
+	for k, v := range extra {
+		data[k] = v
+	}
+	return data
 }
 
 func (h *Handler) LoginPage(w http.ResponseWriter, r *http.Request) {
@@ -25,27 +47,44 @@ func (h *Handler) LoginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin", http.StatusSeeOther)
 		return
 	}
-	h.Render.Render(w, "login.html", map[string]any{})
+	h.Render.Render(w, "login.html", map[string]any{"CSRFToken": CSRFToken(r)})
+}
+
+func (h *Handler) LoginRateLimited(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusTooManyRequests)
+	h.Render.Render(w, "login.html", map[string]any{
+		"CSRFToken": CSRFToken(r),
+		"Error":     "Terlalu banyak percobaan login. Tunggu 1 menit lalu coba lagi.",
+	})
 }
 
 func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
-	token, err := h.Auth.Login(r.Context(), r.FormValue("password"))
+	ip := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(ip); err == nil {
+		ip = host
+	}
+	token, err := h.Auth.Login(r.Context(), r.FormValue("password"), r.UserAgent(), ip)
 	if err != nil {
-		h.Render.Render(w, "login.html", map[string]any{"Error": "Password salah"})
+		w.WriteHeader(http.StatusUnauthorized)
+		h.Render.Render(w, "login.html", map[string]any{
+			"CSRFToken": CSRFToken(r),
+			"Error":     "Password salah",
+		})
 		return
 	}
-	SetSession(w, token)
+	SetSession(w, r, token)
 	http.Redirect(w, r, "/admin", http.StatusSeeOther)
 }
 
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
-	ClearSession(w)
+	h.Auth.Logout(r.Context(), r)
+	ClearSession(w, r)
 	http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
 }
 
 func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
-	h.Render.Render(w, "dashboard", map[string]any{"Title": "Dashboard"})
+	h.Render.Render(w, "dashboard", h.pageData(r, "dashboard", "Dashboard", nil))
 }
 
 func (h *Handler) DashboardPartial(w http.ResponseWriter, r *http.Request) {
@@ -63,9 +102,7 @@ func (h *Handler) SessionsPartial(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) NewSessionPage(w http.ResponseWriter, r *http.Request) {
-	h.Render.Render(w, "session_new", map[string]any{
-		"Title": "Session Baru",
-	})
+	h.Render.Render(w, "session_new", h.pageData(r, "sessions", "Session Baru", nil))
 }
 
 func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
@@ -73,10 +110,9 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 	name := r.FormValue("name")
 	method := r.FormValue("method")
 	if method != "qr" && method != "phone" {
-		h.Render.Render(w, "session_new", map[string]any{
-			"Title": "Session Baru",
-			"Error": "pilih metode pairing QR atau nomor telepon",
-		})
+		h.Render.Render(w, "session_new", h.pageData(r, "sessions", "Session Baru", map[string]any{
+			"Error": "Pilih metode pairing QR atau nomor telepon",
+		}))
 		return
 	}
 	sess, err := h.Mgr.CreateWithDevice(r.Context(), name, wa.DeviceProfile{
@@ -84,10 +120,9 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 		Version: r.FormValue("device_version"),
 	})
 	if err != nil {
-		h.Render.Render(w, "session_new", map[string]any{
-			"Title": "Session Baru",
+		h.Render.Render(w, "session_new", h.pageData(r, "sessions", "Session Baru", map[string]any{
 			"Error": err.Error(),
-		})
+		}))
 		return
 	}
 	http.Redirect(w, r, "/admin/sessions/"+sess.ID+"/pair/"+method, http.StatusSeeOther)
@@ -99,45 +134,48 @@ func (h *Handler) PairQRPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	h.Render.Render(w, "session_new", map[string]any{
-		"Title":     "Scan QR",
+	h.Render.Render(w, "session_new", h.pageData(r, "sessions", "Scan QR", map[string]any{
 		"SessionID": id,
-	})
+	}))
 }
 
 func (h *Handler) PairPhonePage(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	h.Render.Render(w, "session_phone", map[string]any{
-		"Title":     "Pairing Nomor Telepon",
+	info, err := h.Mgr.GetSessionInfo(r.Context(), id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	if info.Connected {
+		http.Redirect(w, r, "/admin/sessions/"+id, http.StatusSeeOther)
+		return
+	}
+	h.Render.Render(w, "session_phone", h.pageData(r, "sessions", "Pairing Nomor Telepon", map[string]any{
 		"SessionID": id,
-	})
+		"Info":      info,
+	}))
 }
 
 func (h *Handler) SessionDetail(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-
-	var info wa.SessionInfo
-	if full, err := h.Mgr.GetDashboard(r.Context()); err == nil {
-		for _, s := range full.Sessions {
-			if s.ID == id {
-				info = s
-				break
-			}
-		}
+	info, err := h.Mgr.GetSessionInfo(r.Context(), id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
 	}
-	if info.ID == "" {
-		basic, err := h.Mgr.GetSessionInfo(r.Context(), id)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusNotFound)
-			return
-		}
-		info = *basic
-	}
+	h.Render.Render(w, "session_detail", h.pageData(r, "sessions", info.Name, map[string]any{
+		"Info": info,
+	}))
+}
 
-	h.Render.Render(w, "session_detail", map[string]any{
-		"Title": "Detail Session",
-		"Info":  info,
-	})
+func (h *Handler) SessionStatusCardPartial(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	info, err := h.Mgr.GetSessionInfo(r.Context(), id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	h.Render.Render(w, "partials/session_status_cards.html", map[string]any{"Info": info})
 }
 
 func (h *Handler) QRPartial(w http.ResponseWriter, r *http.Request) {
@@ -183,16 +221,54 @@ func (h *Handler) StatusPartial(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	info, err := h.Mgr.GetSessionInfo(r.Context(), id)
 	if err != nil {
-		h.Render.Render(w, "partials/status_box.html", map[string]any{
-			"Error": err.Error(),
-		})
+		h.Render.Render(w, "partials/status_box.html", map[string]any{"Error": err.Error()})
 		return
 	}
 	h.Render.Render(w, "partials/status_box.html", map[string]any{
+		"SessionID": id,
 		"Status":    info.Status,
 		"Connected": info.Connected,
 		"Phone":     info.Phone,
 	})
+}
+
+func (h *Handler) ReconnectSession(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if _, err := h.Mgr.Reconnect(r.Context(), id); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if r.Header.Get("HX-Request") == "true" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	http.Redirect(w, r, "/admin/sessions/"+id, http.StatusSeeOther)
+}
+
+func (h *Handler) DisconnectSession(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := h.Mgr.Disconnect(r.Context(), id); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if r.Header.Get("HX-Request") == "true" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	http.Redirect(w, r, "/admin/sessions/"+id, http.StatusSeeOther)
+}
+
+func (h *Handler) LogoutSession(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := h.Mgr.Logout(r.Context(), id); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if r.Header.Get("HX-Request") == "true" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	http.Redirect(w, r, "/admin/sessions/"+id, http.StatusSeeOther)
 }
 
 func (h *Handler) DeleteSession(w http.ResponseWriter, r *http.Request) {
@@ -206,97 +282,482 @@ func (h *Handler) DeleteSession(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) SendMessage(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	_ = r.ParseForm()
-	to := r.FormValue("to")
-	text := r.FormValue("text")
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		if err := r.ParseMultipartForm(40 << 20); err != nil {
+			h.Render.Render(w, "partials/send_result.html", map[string]any{"Error": "File terlalu besar atau form tidak valid"})
+			return
+		}
+	} else {
+		_ = r.ParseForm()
+	}
 
-	msgID, err := h.Mgr.SendText(r.Context(), id, to, text)
+	to := strings.TrimSpace(r.FormValue("to"))
+	if err := validate.Recipient(to); err != nil {
+		h.Render.Render(w, "partials/send_result.html", map[string]any{"Error": err.Error()})
+		return
+	}
+	msgType, err := validate.MessageType(r.FormValue("type"))
 	if err != nil {
 		h.Render.Render(w, "partials/send_result.html", map[string]any{"Error": err.Error()})
 		return
 	}
-	h.Render.Render(w, "partials/send_result.html", map[string]any{"MessageID": msgID})
-}
 
-func (h *Handler) MessagesPage(w http.ResponseWriter, r *http.Request) {
-	h.Render.Render(w, "messages", map[string]any{"Title": "Log Pesan"})
-}
+	out := wa.OutgoingMessage{
+		SessionID:  id,
+		To:         to,
+		Type:       msgType,
+		Text:       r.FormValue("text"),
+		Caption:    r.FormValue("caption"),
+		FileName:   strings.TrimSpace(r.FormValue("filename")),
+		ReplyTo:    strings.TrimSpace(r.FormValue("reply_to")),
+		QuotedText: strings.TrimSpace(r.FormValue("quoted_text")),
+		PTT:        r.FormValue("ptt") == "on" || r.FormValue("ptt") == "true",
+		QueueRetry: r.FormValue("retry") == "on" || r.FormValue("retry") == "true",
+	}
 
-func (h *Handler) DocsPage(w http.ResponseWriter, r *http.Request) {
-	h.Render.Render(w, "docs", map[string]any{
-		"Title":             "Dokumentasi API",
-		"BaseURL":           httputil.BaseURL(r, h.Cfg.PublicURL),
-		"PublicURLOverride": h.Cfg.PublicURL != "",
+	mediaURL := strings.TrimSpace(r.FormValue("media_url"))
+	uploadedB64, uploadedName, uploadedMime, uploadErr := readUploadedMedia(r, "media_file")
+	if uploadErr != nil {
+		h.Render.Render(w, "partials/send_result.html", map[string]any{"Error": uploadErr.Error()})
+		return
+	}
+	if out.FileName == "" && uploadedName != "" {
+		out.FileName = uploadedName
+	}
+	if uploadedMime != "" {
+		out.MimeType = uploadedMime
+	}
+
+	switch msgType {
+	case "text":
+		if err := validate.Text(out.Text, true); err != nil {
+			h.Render.Render(w, "partials/send_result.html", map[string]any{"Error": err.Error()})
+			return
+		}
+	case "image":
+		out.ImageURL, out.ImageB64 = mediaURL, uploadedB64
+	case "document":
+		out.DocumentURL, out.DocumentB64 = mediaURL, uploadedB64
+	case "video":
+		out.VideoURL, out.VideoB64 = mediaURL, uploadedB64
+	case "audio":
+		out.AudioURL, out.AudioB64 = mediaURL, uploadedB64
+	case "location":
+		lat, err1 := strconv.ParseFloat(strings.TrimSpace(r.FormValue("latitude")), 64)
+		lng, err2 := strconv.ParseFloat(strings.TrimSpace(r.FormValue("longitude")), 64)
+		if err1 != nil || err2 != nil {
+			h.Render.Render(w, "partials/send_result.html", map[string]any{"Error": "Latitude dan longitude harus berupa angka valid"})
+			return
+		}
+		if err := validate.Coordinates(&lat, &lng); err != nil {
+			h.Render.Render(w, "partials/send_result.html", map[string]any{"Error": err.Error()})
+			return
+		}
+		out.Latitude, out.Longitude = &lat, &lng
+		out.LocationName = strings.TrimSpace(r.FormValue("location_name"))
+		out.LocationAddress = strings.TrimSpace(r.FormValue("location_address"))
+	}
+
+	res, err := h.Mgr.SendOutgoing(r.Context(), out)
+	if err != nil {
+		h.Render.Render(w, "partials/send_result.html", map[string]any{"Error": err.Error()})
+		return
+	}
+	h.Render.Render(w, "partials/send_result.html", map[string]any{
+		"MessageID": res.MessageID,
+		"Queued":    res.Queued,
+		"QueueID":   res.QueueID,
 	})
 }
 
-func (h *Handler) SettingsPage(w http.ResponseWriter, r *http.Request) {
-	h.Render.Render(w, "settings", h.settingsData(r.Context(), nil))
+func readUploadedMedia(r *http.Request, field string) (b64, name, mimeType string, err error) {
+	if r.MultipartForm == nil {
+		return "", "", "", nil
+	}
+	file, header, ferr := r.FormFile(field)
+	if ferr == http.ErrMissingFile {
+		return "", "", "", nil
+	}
+	if ferr != nil {
+		return "", "", "", ferr
+	}
+	defer file.Close()
+	data, rerr := io.ReadAll(io.LimitReader(file, (64<<20)+1))
+	if rerr != nil {
+		return "", "", "", rerr
+	}
+	if len(data) > 64<<20 {
+		return "", "", "", fmt.Errorf("ukuran file melebihi batas 64 MB")
+	}
+	if len(data) == 0 {
+		return "", "", "", fmt.Errorf("file upload kosong")
+	}
+	return base64.StdEncoding.EncodeToString(data), header.Filename, header.Header.Get("Content-Type"), nil
 }
 
-func (h *Handler) settingsData(ctx context.Context, extra map[string]any) map[string]any {
-	data := map[string]any{"Title": "Pengaturan"}
-	if key, err := h.Keys.Get(ctx); err == nil {
-		data["APIKeyMasked"] = h.Keys.Mask(key)
-		data["HasAPIKey"] = key != ""
-	}
-	for k, v := range extra {
-		data[k] = v
-	}
-	return data
-}
-
-func (h *Handler) ChangePasswordPost(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) CheckNumbers(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
 	_ = r.ParseForm()
-	current := r.FormValue("current_password")
-	newPassword := r.FormValue("new_password")
-	confirm := r.FormValue("confirm_password")
-
-	token, err := h.Auth.ChangePassword(r.Context(), current, newPassword, confirm)
+	raw := r.FormValue("phones")
+	parts := strings.FieldsFunc(raw, func(c rune) bool {
+		return c == '\n' || c == '\r' || c == ',' || c == ';'
+	})
+	var phones []string
+	for _, p := range parts {
+		if s := strings.TrimSpace(p); s != "" {
+			phones = append(phones, s)
+		}
+	}
+	if err := validate.PhonesBatch(phones); err != nil {
+		h.Render.Render(w, "partials/check_numbers_result.html", map[string]any{"Error": err.Error()})
+		return
+	}
+	results, err := h.Mgr.CheckNumbers(r.Context(), id, phones)
 	if err != nil {
-		h.Render.Render(w, "settings", h.settingsData(r.Context(), map[string]any{"Error": err.Error()}))
+		h.Render.Render(w, "partials/check_numbers_result.html", map[string]any{"Error": err.Error()})
 		return
 	}
-	SetSession(w, token)
-	h.Render.Render(w, "settings", h.settingsData(r.Context(), map[string]any{"Success": "Password berhasil diubah."}))
+	h.Render.Render(w, "partials/check_numbers_result.html", map[string]any{"Results": results})
 }
 
-func (h *Handler) RegenerateAPIKeyPost(w http.ResponseWriter, r *http.Request) {
-	key, err := h.Keys.Regenerate(r.Context())
+func (h *Handler) GroupsPartial(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	groups, err := h.Mgr.ListGroups(r.Context(), id)
 	if err != nil {
-		h.Render.Render(w, "settings", h.settingsData(r.Context(), map[string]any{"APIKeyError": err.Error()}))
+		h.Render.Render(w, "partials/groups_list.html", map[string]any{"Error": err.Error()})
 		return
 	}
-	h.Render.Render(w, "settings", h.settingsData(r.Context(), map[string]any{
-		"APIKeySuccess": "API key baru dibuat. Salin sekarang — tidak ditampilkan lagi setelah refresh.",
-		"NewAPIKey":     key,
-	}))
+	h.Render.Render(w, "partials/groups_list.html", map[string]any{"Groups": groups})
 }
 
-func (h *Handler) SetAPIKeyPost(w http.ResponseWriter, r *http.Request) {
-	_ = r.ParseForm()
-	key := r.FormValue("api_key")
-	if err := h.Keys.Set(r.Context(), key); err != nil {
-		h.Render.Render(w, "settings", h.settingsData(r.Context(), map[string]any{"APIKeyError": err.Error()}))
+func (h *Handler) ServeMedia(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := validate.UUID(id, "media_id"); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	h.Render.Render(w, "settings", h.settingsData(r.Context(), map[string]any{
-		"APIKeySuccess": "API key berhasil disimpan.",
-	}))
-}
-
-func (h *Handler) MessagesPartial(w http.ResponseWriter, r *http.Request) {
-	sessionID := r.URL.Query().Get("session_id")
-	var msgs any
-	var err error
-	if sessionID != "" {
-		msgs, err = h.Mgr.ListMessages(r.Context(), sessionID, 50, 0)
-	} else {
-		msgs, err = h.Mgr.ListAllMessages(r.Context(), 50, 0)
-	}
+	rec, fullPath, err := h.Mgr.GetMedia(r.Context(), id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	h.Render.Render(w, "partials/messages_table.html", map[string]any{"Messages": msgs})
+	if rec == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := os.Stat(fullPath); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	httputil.ServeMediaFile(w, r, rec, fullPath)
 }
+
+func (h *Handler) MessagesPage(w http.ResponseWriter, r *http.Request) {
+	sessions, _ := h.Mgr.ListSessionInfos(r.Context())
+	h.Render.Render(w, "messages", h.pageData(r, "messages", "Log Pesan", map[string]any{
+		"Sessions": sessions,
+	}))
+}
+
+func (h *Handler) MessagesPartial(w http.ResponseWriter, r *http.Request) {
+	const pageSize = 30
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if page < 1 {
+		page = 1
+	}
+	filter := store.MessageFilter{
+		SessionID: strings.TrimSpace(r.URL.Query().Get("session_id")),
+		Direction: strings.TrimSpace(r.URL.Query().Get("direction")),
+		MsgType:   strings.TrimSpace(r.URL.Query().Get("type")),
+		Status:    strings.TrimSpace(r.URL.Query().Get("status")),
+		Search:    strings.TrimSpace(r.URL.Query().Get("q")),
+		Limit:     pageSize,
+		Offset:    (page - 1) * pageSize,
+	}
+
+	msgs, total, err := h.Mgr.QueryMessages(r.Context(), filter)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	totalPages := (total + pageSize - 1) / pageSize
+	if totalPages < 1 {
+		totalPages = 1
+	}
+
+	h.Render.Render(w, "partials/messages_table.html", map[string]any{
+		"Messages":    msgs,
+		"Total":       total,
+		"Page":        page,
+		"TotalPages":  totalPages,
+		"HasPrev":     page > 1,
+		"HasNext":     page < totalPages,
+		"Filter":      filter,
+		"HideSession": r.URL.Query().Get("compact") == "1",
+	})
+}
+
+func (h *Handler) QueuePage(w http.ResponseWriter, r *http.Request) {
+	h.Render.Render(w, "queue", h.pageData(r, "queue", "Antrian Retry", nil))
+}
+
+func (h *Handler) QueuePartial(w http.ResponseWriter, r *http.Request) {
+	status := strings.TrimSpace(r.URL.Query().Get("status"))
+	items, total, err := h.Mgr.ListQueue(r.Context(), status, 100, 0)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	h.Render.Render(w, "partials/queue_table.html", map[string]any{
+		"Items":  items,
+		"Total":  total,
+		"Status": status,
+	})
+}
+
+func (h *Handler) RetryQueueItem(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := h.Mgr.RetryQueueNow(r.Context(), id); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	h.QueuePartial(w, r)
+}
+
+func (h *Handler) DeleteQueueItem(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := h.Mgr.DeleteQueueItem(r.Context(), id); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+func (h *Handler) WebhooksPage(w http.ResponseWriter, r *http.Request) {
+	sessions, _ := h.Mgr.ListSessionInfos(r.Context())
+	hooks, _ := h.Mgr.ListAllWebhooks(r.Context(), "")
+	h.Render.Render(w, "webhooks", h.pageData(r, "webhooks", "Webhook", map[string]any{
+		"Sessions":      sessions,
+		"Webhooks":      hooks,
+		"AllowedEvents": validate.AllowedWebhookEvents,
+		"AllowPrivate":  h.Mgr.AllowPrivateURLs(),
+	}))
+}
+
+func (h *Handler) WebhooksPartial(w http.ResponseWriter, r *http.Request) {
+	hooks, err := h.Mgr.ListAllWebhooks(r.Context(), "")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	h.Render.Render(w, "partials/webhooks_list.html", map[string]any{"Webhooks": hooks})
+}
+
+func (h *Handler) CreateWebhook(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	urlStr := strings.TrimSpace(r.FormValue("url"))
+	sessionID := strings.TrimSpace(r.FormValue("session_id"))
+	secret := strings.TrimSpace(r.FormValue("secret"))
+	events := r.Form["events"]
+	if len(events) == 0 {
+		events = []string{"message.in"}
+	}
+
+	renderErr := func(msg string) {
+		sessions, _ := h.Mgr.ListSessionInfos(r.Context())
+		hooks, _ := h.Mgr.ListAllWebhooks(r.Context(), "")
+		h.Render.Render(w, "webhooks", h.pageData(r, "webhooks", "Webhook", map[string]any{
+			"Sessions":      sessions,
+			"Webhooks":      hooks,
+			"AllowedEvents": validate.AllowedWebhookEvents,
+			"AllowPrivate":  h.Mgr.AllowPrivateURLs(),
+			"Error":         msg,
+		}))
+	}
+
+	if err := validate.WebhookURLWithPolicy(urlStr, h.Mgr.AllowPrivateURLs()); err != nil {
+		renderErr(err.Error())
+		return
+	}
+	if sessionID != "" {
+		if err := validate.SessionID(sessionID); err != nil {
+			renderErr(err.Error())
+			return
+		}
+	}
+	if err := validate.WebhookEvents(events); err != nil {
+		renderErr(err.Error())
+		return
+	}
+	if err := validate.WebhookSecret(secret); err != nil {
+		renderErr(err.Error())
+		return
+	}
+
+	wh := &store.WebhookRecord{
+		ID:        uuid.New().String(),
+		SessionID: sessionID,
+		URL:       urlStr,
+		Events:    events,
+		Secret:    secret,
+		Active:    true,
+	}
+	if err := h.Mgr.RegisterWebhook(r.Context(), wh); err != nil {
+		renderErr(err.Error())
+		return
+	}
+	http.Redirect(w, r, "/admin/webhooks", http.StatusSeeOther)
+}
+
+func (h *Handler) ToggleWebhook(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	wh, err := h.Mgr.GetWebhook(r.Context(), id)
+	if err != nil || wh == nil {
+		http.Error(w, "Webhook tidak ditemukan", http.StatusNotFound)
+		return
+	}
+	wh.Active = !wh.Active
+	if err := h.Mgr.UpdateWebhook(r.Context(), wh); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	h.WebhooksPartial(w, r)
+}
+
+func (h *Handler) TestWebhook(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	wh, err := h.Mgr.GetWebhook(r.Context(), id)
+	if err != nil || wh == nil {
+		h.Render.Render(w, "partials/webhook_test_result.html", map[string]any{"Error": "Webhook tidak ditemukan"})
+		return
+	}
+	res := h.Dispatcher.Test(r.Context(), wh)
+	h.Render.Render(w, "partials/webhook_test_result.html", map[string]any{
+		"WebhookID": id,
+		"Result":    res,
+	})
+}
+
+func (h *Handler) DeleteWebhook(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := h.Mgr.DeleteWebhook(r.Context(), id); err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+func (h *Handler) DocsPage(w http.ResponseWriter, r *http.Request) {
+	h.Render.Render(w, "docs", h.pageData(r, "docs", "Dokumentasi API", map[string]any{
+		"BaseURL":           httputil.BaseURL(r, h.Cfg.PublicURL),
+		"PublicURLOverride": h.Cfg.PublicURL != "",
+		"RateLimit":         h.Cfg.RateLimitPerMin,
+	}))
+}
+
+func (h *Handler) SettingsPage(w http.ResponseWriter, r *http.Request) {
+	h.Render.Render(w, "settings", h.settingsData(r, nil))
+}
+
+func (h *Handler) settingsData(r *http.Request, extra map[string]any) map[string]any {
+	ctx := r.Context()
+	keys, _ := h.Keys.List(ctx)
+	adminSessions, _ := h.Auth.ListSessions(ctx)
+	base := map[string]any{
+		"APIKeys":           keys,
+		"AdminSessionCount": len(adminSessions),
+		"AllowPrivateURLs":  h.Cfg.AllowPrivateURLs,
+		"MediaMaxMB":        h.Cfg.MediaMaxMB,
+		"MediaRetention":    h.Cfg.MediaRetentionDays,
+	}
+	for k, v := range extra {
+		base[k] = v
+	}
+	return h.pageData(r, "settings", "Pengaturan", base)
+}
+
+func (h *Handler) ChangePasswordPost(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	ip := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(ip); err == nil {
+		ip = host
+	}
+	token, err := h.Auth.ChangePassword(
+		r.Context(),
+		r.FormValue("current_password"),
+		r.FormValue("new_password"),
+		r.FormValue("confirm_password"),
+		r.UserAgent(),
+		ip,
+	)
+	if err != nil {
+		h.Render.Render(w, "settings", h.settingsData(r, map[string]any{"Error": err.Error()}))
+		return
+	}
+	SetSession(w, r, token)
+	h.Render.Render(w, "settings", h.settingsData(r, map[string]any{
+		"Success": "Password berhasil diubah dan sesi perangkat lain telah dikeluarkan.",
+	}))
+}
+
+func (h *Handler) LogoutOtherSessionsPost(w http.ResponseWriter, r *http.Request) {
+	if err := h.Auth.LogoutOthers(r.Context(), r); err != nil {
+		h.Render.Render(w, "settings", h.settingsData(r, map[string]any{"Error": err.Error()}))
+		return
+	}
+	h.Render.Render(w, "settings", h.settingsData(r, map[string]any{
+		"Success": "Semua sesi perangkat lain berhasil dikeluarkan.",
+	}))
+}
+
+func (h *Handler) CreateAPIKeyPost(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	label := r.FormValue("label")
+	_, raw, err := h.Keys.Create(r.Context(), label)
+	if err != nil {
+		h.Render.Render(w, "settings", h.settingsData(r, map[string]any{"APIKeyError": err.Error()}))
+		return
+	}
+	h.Render.Render(w, "settings", h.settingsData(r, map[string]any{
+		"APIKeySuccess": "API key baru berhasil dibuat. Salin sekarang — tidak ditampilkan lagi setelah refresh.",
+		"NewAPIKey":     raw,
+	}))
+}
+
+func (h *Handler) CreateCustomAPIKeyPost(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	if _, err := h.Keys.CreateCustom(r.Context(), r.FormValue("label"), r.FormValue("api_key")); err != nil {
+		h.Render.Render(w, "settings", h.settingsData(r, map[string]any{"APIKeyError": err.Error()}))
+		return
+	}
+	h.Render.Render(w, "settings", h.settingsData(r, map[string]any{
+		"APIKeySuccess": "API key manual berhasil ditambahkan.",
+	}))
+}
+
+func (h *Handler) ToggleAPIKeyPost(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	_ = r.ParseForm()
+	active := r.FormValue("active") == "1" || r.FormValue("active") == "true"
+	if err := h.Keys.SetActive(r.Context(), id, active); err != nil {
+		h.Render.Render(w, "settings", h.settingsData(r, map[string]any{"APIKeyError": err.Error()}))
+		return
+	}
+	http.Redirect(w, r, "/admin/settings", http.StatusSeeOther)
+}
+
+func (h *Handler) DeleteAPIKeyPost(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := h.Keys.Delete(r.Context(), id); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if r.Header.Get("HX-Request") == "true" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	http.Redirect(w, r, "/admin/settings", http.StatusSeeOther)
+}
+
+// Keep unused import check happy if needed.
+var _ context.Context

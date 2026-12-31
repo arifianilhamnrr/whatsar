@@ -1,37 +1,46 @@
 {{define "session_phone"}}
 {{template "layout_head" .}}
-<header>
-  <h1>Hubungkan via Nomor</h1>
-  <p>Dapatkan pairing code untuk dimasukkan di aplikasi WhatsApp.</p>
-</header>
+<div class="mb-6">
+  <h1 class="text-2xl font-bold tracking-tight">Pairing via Nomor Telepon</h1>
+  <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Buat kode pairing 8 karakter lalu masukkan di WhatsApp ponsel Anda.</p>
+</div>
 
-<article>
-  <p>Session: <span class="mono">{{.SessionID}}</span></p>
-
-  <div id="status-box"
-       hx-get="/admin/sessions/{{.SessionID}}/status-partial"
-       hx-trigger="load, every 3s"
-       hx-swap="innerHTML">
-    Memuat status...
+<div class="card max-w-xl">
+  <div class="card-head">
+    <span class="text-sm font-semibold">Session {{if .Info}}{{.Info.Name}}{{end}}</span>
+    <div class="flex items-center gap-2">
+      <code class="font-mono text-xs text-slate-500 dark:text-slate-400">{{slice .SessionID 0 8}}…</code>
+      <button type="button" data-copy="{{.SessionID}}" data-copy-label="Session ID disalin" class="btn btn-secondary btn-sm">Salin ID</button>
+    </div>
   </div>
+  <div class="card-body space-y-5">
+    <div id="status-box"
+         hx-get="/admin/sessions/{{.SessionID}}/status-partial"
+         hx-trigger="load, every 3s"
+         hx-swap="innerHTML">
+      <span class="text-sm text-slate-500">Memuat status...</span>
+    </div>
 
-  <form hx-post="/admin/sessions/{{.SessionID}}/pair/phone"
-        hx-target="#pair-code-box"
-        hx-swap="innerHTML"
-        hx-disabled-elt="find button"
-        style="margin-top: 1.5rem;">
-    <label>Nomor WhatsApp
-      <input type="tel" name="phone" inputmode="numeric" placeholder="628123456789" pattern="\+?[0-9]{8,15}" required>
-      <small>Format internasional tanpa spasi atau awalan 0.</small>
-    </label>
-    <button type="submit">Buat Pairing Code</button>
-  </form>
-  <div id="pair-code-box"></div>
+    <form hx-post="/admin/sessions/{{.SessionID}}/pair/phone"
+          hx-target="#pair-code-box"
+          hx-swap="innerHTML"
+          hx-disabled-elt="find button"
+          class="space-y-4">
+      <div>
+        <label for="pair-phone-input" class="label">Nomor WhatsApp (Format Internasional)</label>
+        <input id="pair-phone-input" type="tel" name="phone" inputmode="numeric" placeholder="628123456789" pattern="\+?[0-9]{8,15}" required class="input font-mono">
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Gunakan kode negara tanpa spasi atau awalan 0 (contoh: <code class="font-mono">628123456789</code>).</p>
+      </div>
+      <button type="submit" class="btn btn-primary">Buat Pairing Code</button>
+    </form>
 
-  <div class="actions" style="margin-top: 1.5rem;">
-    <a href="/admin/sessions/{{.SessionID}}">Detail session</a>
-    <a href="/admin/sessions/{{.SessionID}}/pair/qr">Pakai QR code</a>
+    <div id="pair-code-box"></div>
+
+    <div class="flex flex-wrap gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+      <a href="/admin/sessions/{{.SessionID}}" class="btn btn-secondary btn-sm">Detail Session</a>
+      <a href="/admin/sessions/{{.SessionID}}/pair/qr" class="btn btn-ghost btn-sm">Ganti ke QR Code</a>
+    </div>
   </div>
-</article>
+</div>
 {{template "layout_foot" .}}
 {{end}}

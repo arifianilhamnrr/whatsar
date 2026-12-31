@@ -1,108 +1,178 @@
 {{define "settings"}}
 {{template "layout_head" .}}
-{{template "settings_page" .}}
-{{template "layout_foot" .}}
-{{end}}
+<div class="mb-6">
+  <h1 class="text-2xl font-bold tracking-tight">Pengaturan</h1>
+  <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Kelola Multi-API-Key per project, password admin, dan keamanan sesi.</p>
+</div>
 
-{{define "settings_page"}}
-<header>
-  <h1>Pengaturan</h1>
-  <p>Kelola API key dan keamanan admin panel.</p>
-</header>
-
-<div class="settings-stack">
-
-  {{if or .Success .Error .APIKeySuccess .APIKeyError}}
-  <div>
-    {{if .Success}}<div class="alert ok"><strong>{{.Success}}</strong></div>{{end}}
-    {{if .Error}}<div class="alert err"><strong>{{.Error}}</strong></div>{{end}}
-    {{if .APIKeySuccess}}<div class="alert ok"><strong>{{.APIKeySuccess}}</strong></div>{{end}}
-    {{if .APIKeyError}}<div class="alert err"><strong>{{.APIKeyError}}</strong></div>{{end}}
-  </div>
-  {{end}}
+<div class="space-y-5">
+  {{if .Success}}<div class="alert alert-ok">{{.Success}}</div>{{end}}
+  {{if .Error}}<div class="alert alert-err">{{.Error}}</div>{{end}}
+  {{if .APIKeySuccess}}<div class="alert alert-ok">{{.APIKeySuccess}}</div>{{end}}
+  {{if .APIKeyError}}<div class="alert alert-err">{{.APIKeyError}}</div>{{end}}
 
   {{if .NewAPIKey}}
-  <div class="key-reveal">
-    <p class="key-reveal__label">API key baru — salin sekarang, tidak ditampilkan lagi setelah refresh</p>
-    <p class="key-reveal__value mono" id="new-api-key">{{.NewAPIKey}}</p>
-    <button type="button" class="outline btn-sm" style="margin-top:.75rem;"
-            onclick="navigator.clipboard.writeText(document.getElementById('new-api-key').textContent); this.textContent='Tersalin!'; setTimeout(()=>this.textContent='Salin ke clipboard', 2000)">
-      Salin ke clipboard
-    </button>
+  <div class="rounded-xl border border-emerald-500/40 bg-slate-900 p-5 text-slate-100 shadow-lg">
+    <p class="text-xs font-medium text-emerald-400">API key baru — salin sekarang, tidak ditampilkan lagi setelah refresh</p>
+    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-950 px-3.5 py-2.5">
+      <code id="new-api-key" class="break-all font-mono text-sm text-white">{{.NewAPIKey}}</code>
+      <button type="button" data-copy-target="#new-api-key" data-copy-label="API key baru disalin!" class="btn btn-primary btn-sm shrink-0">Salin Key</button>
+    </div>
   </div>
   {{end}}
 
-  <div class="settings-grid">
-
-    <!-- API Key -->
-    <article class="settings-card">
-      <div class="settings-card__head">
-        <h2>API Key</h2>
-        <p>Header <code>X-API-Key</code> untuk integrasi notif WhatsApp.</p>
+  <!-- Multi-API-Key Management -->
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="text-base font-semibold">API Keys (Multi-Project)</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Gunakan header <code class="font-mono">X-API-Key</code>. Setiap key disimpan sebagai hash SHA-256 dan memiliki rate limit terpisah.</p>
       </div>
-      <div class="settings-card__body">
-        <div class="key-current">
-          <div style="min-width:0;flex:1;">
-            <div class="key-current__label">Key aktif</div>
-            <div class="key-current__value mono">{{if .HasAPIKey}}{{.APIKeyMasked}}{{else}}—{{end}}</div>
+      <a href="/admin/docs#auth" class="btn btn-secondary btn-sm shrink-0 whitespace-nowrap">Cara Pakai</a>
+    </div>
+    <div class="card-body space-y-5">
+      <div class="grid gap-4 lg:grid-cols-2">
+        <form method="POST" action="/admin/settings/api-keys" class="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60 space-y-3">
+          <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+          <div>
+            <h3 class="text-sm font-semibold">Generate API Key Baru</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Disarankan: buat satu key per project (mis. Laravel Toko, Bot CS).</p>
           </div>
-          <a href="/admin/docs#auth" role="button" class="outline btn-sm">Cara pakai</a>
-        </div>
-
-        <div class="settings-pane">
-          <h3>Generate otomatis</h3>
-          <p>Key random <code>wsk_...</code>. Key lama langsung tidak valid.</p>
-          <form method="POST" action="/admin/settings/api-key/regenerate"
-                data-confirm="API key lama langsung tidak valid dan semua integrasi harus memakai key baru."
-                data-confirm-title="Generate API key baru?"
-                data-confirm-action="Generate Baru">
-            <button type="submit">Generate Baru</button>
-          </form>
-          <small>Disarankan untuk production.</small>
-        </div>
-
-        <div class="settings-pane">
-          <h3>Set manual</h3>
-          <p>Key buatan sendiri, min. 16 karakter.</p>
-          <form method="POST" action="/admin/settings/api-key">
-            <label>API key
-              <input type="text" name="api_key" placeholder="wsk_..." minlength="16" required>
-            </label>
-            <button type="submit" class="outline">Simpan</button>
-          </form>
-        </div>
-      </div>
-    </article>
-
-    <!-- Password -->
-    <article class="settings-card">
-      <div class="settings-card__head">
-        <h2>Password Admin</h2>
-        <p>Login ke <code>/admin</code>. Disimpan sebagai hash di database.</p>
-      </div>
-      <div class="settings-card__body">
-        <form method="POST" action="/admin/settings/password" class="settings-form" style="margin-top:auto;">
-          <label>Password saat ini
-            <input type="password" name="current_password" required autocomplete="current-password">
-          </label>
-          <label>Password baru
-            <input type="password" name="new_password" required minlength="6" autocomplete="new-password">
-          </label>
-          <label>Konfirmasi password baru
-            <input type="password" name="confirm_password" required minlength="6" autocomplete="new-password">
-          </label>
-          <button type="submit">Simpan Password</button>
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <input type="text" name="label" required maxlength="64" placeholder="Nama project (mis. laravel-toko)" class="input text-xs">
+            <button type="submit" class="btn btn-primary btn-sm shrink-0">Generate</button>
+          </div>
         </form>
-        <small style="display:block;margin-top:.75rem;color:var(--pico-muted-color);">Minimal 6 karakter.</small>
-      </div>
-    </article>
 
+        <form method="POST" action="/admin/settings/api-keys/custom" class="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60 space-y-3">
+          <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+          <div>
+            <h3 class="text-sm font-semibold">Tambah API Key Manual</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Key buatan sendiri minimal 16 karakter.</p>
+          </div>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <input type="text" name="label" required maxlength="64" placeholder="Label project" class="input text-xs">
+            <input type="text" name="api_key" required minlength="16" placeholder="wsk_..." class="input font-mono text-xs">
+          </div>
+          <button type="submit" class="btn btn-secondary btn-sm">Simpan Key Manual</button>
+        </form>
+      </div>
+
+      {{if .APIKeys}}
+      <div tabindex="0" role="region" aria-label="Daftar API key" class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Label</th>
+              <th>Key (Masked)</th>
+              <th>Status</th>
+              <th>Terakhir Dipakai</th>
+              <th class="text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .APIKeys}}
+            <tr>
+              <td class="font-medium text-slate-900 dark:text-white">{{.Label}}</td>
+              <td class="font-mono text-xs">{{.Prefix}}</td>
+              <td>{{if .Active}}<span class="badge badge-ok">aktif</span>{{else}}<span class="badge badge-muted">nonaktif</span>{{end}}</td>
+              <td class="font-mono text-xs text-slate-500">{{fmtTimePtr .LastUsedAt}}</td>
+              <td class="text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1.5">
+                  <form method="POST" action="/admin/settings/api-keys/{{.ID}}/toggle" class="inline">
+                    <input type="hidden" name="_csrf" value="{{$.CSRFToken}}">
+                    <input type="hidden" name="active" value="{{if .Active}}0{{else}}1{{end}}">
+                    <button type="submit" class="btn btn-secondary btn-sm">{{if .Active}}Nonaktifkan{{else}}Aktifkan{{end}}</button>
+                  </form>
+                  <button type="button" class="btn btn-danger btn-sm"
+                          hx-delete="/admin/settings/api-keys/{{.ID}}"
+                          data-confirm="API key '{{.Label}}' akan dihapus permanen dan semua integrasi yang memakainya langsung ditolak."
+                          data-confirm-title="Hapus API key?"
+                          data-confirm-action="Hapus Key"
+                          data-confirm-redirect="/admin/settings">Hapus</button>
+                </div>
+              </td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{end}}
+    </div>
   </div>
 
-  <nav class="settings-footer">
-    <a href="/admin/docs">Dokumentasi API</a>
-    <a href="/admin">← Dashboard</a>
-  </nav>
+  <!-- Password & Runtime Security Info -->
+  <div class="grid gap-6 lg:grid-cols-2">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="text-base font-semibold">Ubah Password Admin</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Disimpan dengan bcrypt; mengubah password otomatis mengeluarkan perangkat lain.</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <form method="POST" action="/admin/settings/password" class="space-y-4">
+          <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+          <div>
+            <label for="cur-pw" class="label">Password Saat Ini</label>
+            <div class="relative">
+              <input id="cur-pw" type="password" name="current_password" required autocomplete="current-password" class="input pr-16">
+              <button type="button" data-toggle-password="#cur-pw" class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-500 cursor-pointer">Lihat</button>
+            </div>
+          </div>
+          <div>
+            <label for="new-pw" class="label">Password Baru</label>
+            <div class="relative">
+              <input id="new-pw" type="password" name="new_password" required minlength="6" autocomplete="new-password" class="input pr-16">
+              <button type="button" data-toggle-password="#new-pw" class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-500 cursor-pointer">Lihat</button>
+            </div>
+          </div>
+          <div>
+            <label for="cfm-pw" class="label">Konfirmasi Password Baru</label>
+            <input id="cfm-pw" type="password" name="confirm_password" required minlength="6" autocomplete="new-password" class="input">
+          </div>
+          <button type="submit" class="btn btn-primary w-full">Simpan Password</button>
+        </form>
+      </div>
+    </div>
 
+    <div class="card flex flex-col">
+      <div class="card-head">
+        <div>
+          <h2 class="text-base font-semibold">Sesi & Kebijakan Server</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Ringkasan keamanan aktif dari konfigurasi environment.</p>
+        </div>
+      </div>
+      <div class="card-body flex-1 space-y-4">
+        <dl class="divide-y divide-slate-200 text-sm dark:divide-slate-800">
+          <div class="flex items-center justify-between py-2.5">
+            <dt class="text-slate-500 dark:text-slate-400">Sesi Admin Aktif</dt>
+            <dd class="font-mono font-semibold">{{.AdminSessionCount}} perangkat</dd>
+          </div>
+          <div class="flex items-center justify-between py-2.5">
+            <dt class="text-slate-500 dark:text-slate-400">URL Lokal / Private (SSRF)</dt>
+            <dd>{{if .AllowPrivateURLs}}<span class="badge badge-warn">Diizinkan</span>{{else}}<span class="badge badge-ok">Diblokir (Aman)</span>{{end}}</dd>
+          </div>
+          <div class="flex items-center justify-between py-2.5">
+            <dt class="text-slate-500 dark:text-slate-400">Batas Media Masuk</dt>
+            <dd class="font-mono">{{.MediaMaxMB}} MB / file</dd>
+          </div>
+          <div class="flex items-center justify-between py-2.5">
+            <dt class="text-slate-500 dark:text-slate-400">Retensi Media Lokal</dt>
+            <dd class="font-mono">{{if gt .MediaRetention 0}}{{.MediaRetention}} hari{{else}}Permanen{{end}}</dd>
+          </div>
+        </dl>
+
+        <form method="POST" action="/admin/settings/sessions/logout-others"
+              data-confirm="Semua sesi login admin di perangkat lain akan dikeluarkan."
+              data-confirm-title="Logout perangkat lain?"
+              data-confirm-action="Keluarkan Semua">
+          <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+          <button type="submit" class="btn btn-secondary w-full">Keluarkan Semua Perangkat Lain</button>
+        </form>
+      </div>
+    </div>
+  </div>
 </div>
+{{template "layout_foot" .}}
 {{end}}

@@ -7,9 +7,13 @@ GO      := go
 GOOS    ?= $(shell go env GOOS)
 GOARCH  ?= $(shell go env GOARCH)
 
-.PHONY: all build build-cli run run-cli test clean deps release
+.PHONY: all build build-cli run run-cli test css clean deps release
 
 all: build build-cli
+
+css:
+	mkdir -p /tmp/whatsar-tw && npm --prefix /tmp/whatsar-tw install --no-save tailwindcss @tailwindcss/cli
+	NODE_PATH=/tmp/whatsar-tw/node_modules /tmp/whatsar-tw/node_modules/.bin/tailwindcss -i ./web/src/input.css -o ./web/static/app.css --minify
 
 deps:
 	$(GO) mod download
@@ -28,7 +32,7 @@ run-cli:
 	$(GO) run ./cmd/cli
 
 test:
-	$(GO) test ./...
+	$(GO) test -race ./...
 
 clean:
 	rm -f $(BINARY) $(BINARY).exe

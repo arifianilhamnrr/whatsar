@@ -1,0 +1,35 @@
+{{define "partials/check_numbers_result.html"}}
+{{if .Error}}
+<div class="alert alert-err">{{.Error}}</div>
+{{else if not .Results}}
+<p class="text-xs text-slate-500">Tidak ada hasil.</p>
+{{else}}
+<div tabindex="0" role="region" aria-label="Hasil cek nomor WhatsApp" class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Nomor</th>
+        <th>Status</th>
+        <th>JID</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Results}}
+      <tr>
+        <td class="font-mono text-xs">{{.Query}}</td>
+        <td>{{if .Registered}}<span class="badge badge-ok">Terdaftar</span>{{else}}<span class="badge badge-err">Tidak aktif</span>{{end}}</td>
+        <td class="font-mono text-xs">
+          {{if .JID}}
+          <div class="flex items-center gap-1.5">
+            <span>{{.JID}}</span>
+            <button type="button" data-copy="{{.JID}}" data-copy-label="JID disalin" class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] dark:bg-slate-800 cursor-pointer">Salin</button>
+          </div>
+          {{else}}—{{end}}
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
+{{end}}

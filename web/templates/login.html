@@ -4,22 +4,54 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    (function(){try{var s=localStorage.getItem("color-scheme");var m=document.querySelector('meta[name="color-scheme"]');if(s==="dark"||s==="light"){m.content=s;}var d=s==="dark"||(s!=="light"&&matchMedia("(prefers-color-scheme:dark)").matches);if(d)document.documentElement.classList.add("dark");}catch(e){}})();
+  </script>
   <title>Login — Whatsar</title>
-  <link rel="stylesheet" href="/static/pico.min.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23059669'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='18' fill='white'%3EW%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/admin.js" defer></script>
 </head>
-<body>
-  <main class="container" style="max-width: 400px; margin-top: 4rem;">
-    <article>
-      <header><strong>Whatsar Admin</strong></header>
-      {{if .Error}}<p style="color: crimson;">{{.Error}}</p>{{end}}
-      <form method="POST" action="/admin/login">
-        <label>Password
-          <input type="password" name="password" required autofocus>
-        </label>
-        <button type="submit">Masuk</button>
-      </form>
-    </article>
-  </main>
+<body class="flex min-h-screen items-center justify-center px-4 py-10">
+  <div class="w-full max-w-sm">
+    <div class="mb-6 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-sm font-extrabold text-white shadow-sm">W</span>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight">Whatsar</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">WhatsApp API Gateway</p>
+        </div>
+      </div>
+      <button type="button" data-theme-toggle class="btn btn-ghost btn-sm" aria-label="Ubah tema">
+        <svg data-icon-sun class="hidden h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        <svg data-icon-moon class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <h2 class="text-base font-semibold">Masuk ke Admin Panel</h2>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Masukkan password admin untuk mengelola session dan webhook.</p>
+
+        {{if .Error}}
+        <div class="alert alert-err mt-4">{{.Error}}</div>
+        {{end}}
+
+        <form method="POST" action="/admin/login" class="mt-4 space-y-4">
+          <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+          <div>
+            <label for="login-password" class="label">Password Admin</label>
+            <div class="relative">
+              <input id="login-password" type="password" name="password" required autofocus autocomplete="current-password" class="input pr-16" placeholder="••••••••">
+              <button type="button" data-toggle-password="#login-password" class="absolute right-2 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer">Lihat</button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary w-full">Masuk</button>
+        </form>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
 {{end}}

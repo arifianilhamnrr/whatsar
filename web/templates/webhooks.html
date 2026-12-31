@@ -1,0 +1,70 @@
+{{define "webhooks"}}
+{{template "layout_head" .}}
+<div class="mb-6">
+  <h1 class="text-2xl font-bold tracking-tight">Manajemen Webhook</h1>
+  <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Teruskan event pesan masuk, status delivery/read, dan koneksi session ke backend project kamu.</p>
+</div>
+
+{{if .Error}}<div class="alert alert-err mb-5">{{.Error}}</div>{{end}}
+
+<div class="card mb-6">
+  <div class="card-head">
+    <h2 class="text-base font-semibold">Tambah Webhook Baru</h2>
+    {{if not .AllowPrivate}}
+    <span class="badge badge-muted">SSRF guard aktif (URL lokal diblokir)</span>
+    {{else}}
+    <span class="badge badge-warn">URL lokal/LAN diizinkan</span>
+    {{end}}
+  </div>
+  <div class="card-body">
+    <form method="POST" action="/admin/webhooks" class="space-y-4">
+      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      <div class="grid gap-4 md:grid-cols-2">
+        <div>
+          <label for="wh-url" class="label">Endpoint URL</label>
+          <input id="wh-url" type="url" name="url" required placeholder="https://project-kamu.com/api/wa-webhook" class="input font-mono text-xs">
+        </div>
+        <div>
+          <label for="wh-session" class="label">Scope Session</label>
+          <select id="wh-session" name="session_id" class="input">
+            <option value="">Global (Semua Session)</option>
+            {{range .Sessions}}
+            <option value="{{.ID}}">{{.Name}}{{if .Phone}} (+{{.Phone}}){{end}}</option>
+            {{end}}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-2">
+        <div>
+          <span class="label">Events</span>
+          <div class="flex flex-wrap gap-3 pt-1">
+            {{range .AllowedEvents}}
+            <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <input type="checkbox" name="events" value="{{.}}" {{if eq . "message.in"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+              <code class="font-mono">{{.}}</code>
+            </label>
+            {{end}}
+          </div>
+        </div>
+        <div>
+          <label for="wh-secret" class="label">HMAC Secret <span class="font-normal text-slate-400">(opsional, header X-Whatsar-Signature)</span></label>
+          <div class="flex gap-2">
+            <input id="wh-secret" type="text" name="secret" maxlength="128" placeholder="whsec_..." class="input font-mono text-xs">
+            <button type="button" data-gen-secret="#wh-secret" class="btn btn-secondary btn-sm shrink-0">Acak</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end">
+        <button type="submit" class="btn btn-primary btn-sm">Simpan Webhook</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="webhooks-list">
+  {{template "partials/webhooks_list.html" .}}
+</div>
+{{template "layout_foot" .}}
+{{end}}

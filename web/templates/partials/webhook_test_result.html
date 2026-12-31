@@ -1,0 +1,9 @@
+{{define "partials/webhook_test_result.html"}}
+{{if .Error}}
+<div class="alert alert-err py-1.5 text-xs">{{.Error}}</div>
+{{else if .Result.Delivered}}
+<div class="alert alert-ok py-1.5 text-xs">Berhasil (HTTP {{.Result.StatusCode}}, {{.Result.LatencyMs}} ms)</div>
+{{else}}
+<div class="alert alert-err py-1.5 text-xs">Gagal: {{.Result.Error}} ({{.Result.LatencyMs}} ms)</div>
+{{end}}
+{{end}}

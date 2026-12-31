@@ -8,14 +8,17 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sync"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
 	appstore "github.com/whatsar/whatsar/internal/store"
 )
 
-const minPasswordLen = 6
+const (
+	minPasswordLen = 6
+	sessionTTL     = 7 * 24 * time.Hour
+)
 
 var (
 	ErrWrongPassword    = errors.New("password lama salah")
@@ -26,8 +29,6 @@ var (
 type PasswordStore struct {
 	db          *appstore.DB
 	envPassword string
-	mu          sync.RWMutex
-	tokenCache  string
 }
 
 func NewPasswordStore(db *appstore.DB, envPassword string) *PasswordStore {
@@ -43,28 +44,44 @@ func (p *PasswordStore) Verify(ctx context.Context, password string) bool {
 }
 
 func (p *PasswordStore) ValidateSession(ctx context.Context, r *http.Request) bool {
-	c, err := r.Cookie(sessionCookie)
-	if err != nil {
+	token := sessionCookieValue(r)
+	if token == "" {
 		return false
 	}
-	expected, err := p.sessionToken(ctx)
-	if err != nil || expected == "" {
-		return false
-	}
-	return subtle.ConstantTimeCompare([]byte(c.Value), []byte(expected)) == 1
+	rec, err := p.db.GetAdminSession(ctx, hashSecret(token))
+	return err == nil && rec != nil
 }
 
-func (p *PasswordStore) Login(ctx context.Context, password string) (string, error) {
+func (p *PasswordStore) Login(ctx context.Context, password, userAgent, ip string) (string, error) {
 	if !p.Verify(ctx, password) {
 		return "", ErrWrongPassword
 	}
 	if err := p.ensureHash(ctx, password); err != nil {
 		return "", err
 	}
-	return p.rotateSession(ctx)
+	_ = p.db.PruneExpiredAdminSessions(ctx)
+	return p.createSession(ctx, userAgent, ip)
 }
 
-func (p *PasswordStore) ChangePassword(ctx context.Context, current, newPassword, confirm string) (string, error) {
+func (p *PasswordStore) Logout(ctx context.Context, r *http.Request) {
+	if token := sessionCookieValue(r); token != "" {
+		_ = p.db.DeleteAdminSession(ctx, hashSecret(token))
+	}
+}
+
+func (p *PasswordStore) LogoutOthers(ctx context.Context, r *http.Request) error {
+	keep := ""
+	if token := sessionCookieValue(r); token != "" {
+		keep = hashSecret(token)
+	}
+	return p.db.DeleteOtherAdminSessions(ctx, keep)
+}
+
+func (p *PasswordStore) ListSessions(ctx context.Context) ([]*appstore.AdminSessionRecord, error) {
+	return p.db.ListAdminSessions(ctx)
+}
+
+func (p *PasswordStore) ChangePassword(ctx context.Context, current, newPassword, confirm, userAgent, ip string) (string, error) {
 	if !p.Verify(ctx, current) {
 		return "", ErrWrongPassword
 	}
@@ -81,26 +98,32 @@ func (p *PasswordStore) ChangePassword(ctx context.Context, current, newPassword
 	if err := p.db.SetSetting(ctx, appstore.SettingAdminPasswordHash, string(hash)); err != nil {
 		return "", err
 	}
-	return p.rotateSession(ctx)
-}
-
-func (p *PasswordStore) sessionToken(ctx context.Context) (string, error) {
-	p.mu.RLock()
-	if p.tokenCache != "" {
-		token := p.tokenCache
-		p.mu.RUnlock()
-		return token, nil
-	}
-	p.mu.RUnlock()
-
-	token, err := p.db.GetSetting(ctx, appstore.SettingAdminSessionToken)
+	token, err := p.createSession(ctx, userAgent, ip)
 	if err != nil {
 		return "", err
 	}
+	// Invalidate all other device sessions after password change.
+	_ = p.db.DeleteOtherAdminSessions(ctx, hashSecret(token))
+	return token, nil
+}
 
-	p.mu.Lock()
-	p.tokenCache = token
-	p.mu.Unlock()
+func (p *PasswordStore) createSession(ctx context.Context, userAgent, ip string) (string, error) {
+	token, err := newSessionToken()
+	if err != nil {
+		return "", err
+	}
+	if len(userAgent) > 200 {
+		userAgent = userAgent[:200]
+	}
+	err = p.db.CreateAdminSession(ctx, &appstore.AdminSessionRecord{
+		TokenHash: hashSecret(token),
+		UserAgent: userAgent,
+		IP:        ip,
+		ExpiresAt: time.Now().UTC().Add(sessionTTL),
+	})
+	if err != nil {
+		return "", err
+	}
 	return token, nil
 }
 
@@ -117,20 +140,6 @@ func (p *PasswordStore) ensureHash(ctx context.Context, password string) error {
 		return fmt.Errorf("hash password: %w", err)
 	}
 	return p.db.SetSetting(ctx, appstore.SettingAdminPasswordHash, string(hash))
-}
-
-func (p *PasswordStore) rotateSession(ctx context.Context) (string, error) {
-	token, err := newSessionToken()
-	if err != nil {
-		return "", err
-	}
-	if err := p.db.SetSetting(ctx, appstore.SettingAdminSessionToken, token); err != nil {
-		return "", err
-	}
-	p.mu.Lock()
-	p.tokenCache = token
-	p.mu.Unlock()
-	return token, nil
 }
 
 func newSessionToken() (string, error) {

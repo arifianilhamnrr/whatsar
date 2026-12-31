@@ -1,77 +1,84 @@
 {{define "session_new"}}
 {{template "layout_head" .}}
-{{template "session_new_page" .}}
-{{template "layout_foot" .}}
-{{end}}
-
-{{define "session_new_page"}}
-<header>
-  <h1>Session Baru</h1>
-  {{if .SessionID}}
-  <p>Scan QR melalui aplikasi WhatsApp.</p>
-  {{else}}
-  <p>Pilih satu metode untuk menghubungkan WhatsApp.</p>
-  {{end}}
-</header>
+<div class="mb-6">
+  <h1 class="text-2xl font-bold tracking-tight">{{if .SessionID}}Scan QR Code{{else}}Session Baru{{end}}</h1>
+  <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+    {{if .SessionID}}Buka WhatsApp di ponsel → Perangkat tertaut → Tautkan perangkat, lalu scan QR di bawah.{{else}}Konfigurasi identitas perangkat lalu pilih metode pairing WhatsApp.{{end}}
+  </p>
+</div>
 
 {{if not .SessionID}}
-<article>
-  {{if .Error}}<p style="color: crimson;"><strong>{{.Error}}</strong></p>{{end}}
-  <form method="POST" action="/admin/sessions">
-    <label>Nama session
-      <input type="text" name="name" placeholder="toko, notif, dll." value="default">
-    </label>
-    <div class="grid">
-      <label>Identitas device
-        <select name="device_preset">
-          <option value="chrome-linux">Chrome - Linux</option>
-          <option value="safari-mac">Safari - Mac</option>
-          <option value="chrome-windows">Chrome - Windows</option>
-          <option value="firefox-linux">Firefox - Linux</option>
-          <option value="firefox-windows">Firefox - Windows</option>
-          <option value="edge-windows">Edge - Windows</option>
-        </select>
-      </label>
-      <label>Versi OS
-        <input type="text" name="device_version" value="1.0" placeholder="26.5" pattern="[0-9]{1,3}(\.[0-9]{1,3}){0,2}" required>
-        <small>Contoh: <span class="mono">26.5</span> atau <span class="mono">6.8.0</span>.</small>
-      </label>
-    </div>
-    <div class="pair-methods">
-      <button type="submit" name="method" value="phone">
-        Hubungkan via Nomor
-        <small>Dapatkan kode untuk dimasukkan di WhatsApp</small>
-      </button>
-      <button type="submit" name="method" value="qr" class="secondary">
-        Hubungkan via QR
-        <small>Scan QR dengan kamera WhatsApp</small>
-      </button>
-    </div>
-  </form>
-</article>
+<div class="card max-w-2xl">
+  <div class="card-body">
+    {{if .Error}}<div class="alert alert-err mb-4">{{.Error}}</div>{{end}}
+    <form method="POST" action="/admin/sessions" class="space-y-5">
+      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      <div>
+        <label for="sess-name" class="label">Nama Session</label>
+        <input id="sess-name" type="text" name="name" value="default" placeholder="toko, notif-order, cs" maxlength="64" class="input">
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label for="device-preset" class="label">Identitas Perangkat</label>
+          <select id="device-preset" name="device_preset" class="input">
+            <option value="chrome-linux">Chrome · Linux</option>
+            <option value="safari-mac">Safari · Mac</option>
+            <option value="chrome-windows">Chrome · Windows</option>
+            <option value="firefox-linux">Firefox · Linux</option>
+            <option value="firefox-windows">Firefox · Windows</option>
+            <option value="edge-windows">Edge · Windows</option>
+          </select>
+        </div>
+        <div>
+          <label for="device-version" class="label">Versi OS</label>
+          <input id="device-version" type="text" name="device_version" value="1.0" placeholder="26.5" pattern="[0-9]{1,3}(\.[0-9]{1,3}){0,2}" required class="input font-mono">
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Contoh: <code class="font-mono">26.5</code> atau <code class="font-mono">6.8.0</code></p>
+        </div>
+      </div>
+
+      <div class="grid gap-3 pt-2 sm:grid-cols-2">
+        <button type="submit" name="method" value="phone" class="flex flex-col items-start rounded-xl border border-emerald-500/40 bg-emerald-600 p-4 text-left text-white transition hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400 cursor-pointer">
+          <span class="text-sm font-semibold">Hubungkan via Nomor</span>
+          <span class="mt-1 text-xs opacity-90">Dapatkan kode 8 karakter untuk dimasukkan di WhatsApp</span>
+        </button>
+        <button type="submit" name="method" value="qr" class="flex flex-col items-start rounded-xl border border-slate-300 bg-white p-4 text-left text-slate-900 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 cursor-pointer">
+          <span class="text-sm font-semibold">Hubungkan via QR Code</span>
+          <span class="mt-1 text-xs text-slate-500 dark:text-slate-400">Scan QR langsung dengan kamera WhatsApp</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
 {{else}}
-<article>
-  <p>Session: <span class="mono">{{.SessionID}}</span></p>
-
-  <div id="status-box"
-       hx-get="/admin/sessions/{{.SessionID}}/status-partial"
-       hx-trigger="load, every 3s"
-       hx-swap="innerHTML">
-    Memuat status...
+<div class="card max-w-xl">
+  <div class="card-head">
+    <span class="text-sm font-semibold">Session ID</span>
+    <div class="flex items-center gap-2">
+      <code class="font-mono text-xs text-slate-500 dark:text-slate-400">{{.SessionID}}</code>
+      <button type="button" data-copy="{{.SessionID}}" data-copy-label="Session ID disalin" class="btn btn-secondary btn-sm">Salin</button>
+    </div>
   </div>
+  <div class="card-body space-y-5">
+    <div id="status-box"
+         hx-get="/admin/sessions/{{.SessionID}}/status-partial"
+         hx-trigger="load, every 3s"
+         hx-swap="innerHTML">
+      <span class="text-sm text-slate-500">Memuat status...</span>
+    </div>
 
-  <div id="qr-box"
-       hx-get="/admin/sessions/{{.SessionID}}/qr-partial"
-       hx-trigger="load, every 3s"
-       hx-swap="innerHTML"
-       style="margin-top: 1rem;">
-    Memuat QR...
-  </div>
+    <div id="qr-box"
+         hx-get="/admin/sessions/{{.SessionID}}/qr-partial"
+         hx-trigger="load, every 3s"
+         hx-swap="innerHTML">
+      <span class="text-sm text-slate-500">Menunggu QR code...</span>
+    </div>
 
-  <div class="actions" style="margin-top: 1rem;">
-    <a href="/admin/sessions/{{.SessionID}}">Detail session</a>
-    <a href="/admin/sessions/{{.SessionID}}/pair/phone">Pakai nomor telepon</a>
+    <div class="flex flex-wrap gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+      <a href="/admin/sessions/{{.SessionID}}" class="btn btn-secondary btn-sm">Detail Session</a>
+      <a href="/admin/sessions/{{.SessionID}}/pair/phone" class="btn btn-ghost btn-sm">Ganti ke Nomor Telepon</a>
+    </div>
   </div>
-</article>
+</div>
 {{end}}
+{{template "layout_foot" .}}
 {{end}}

@@ -1,24 +1,24 @@
 {{define "partials/qr_box.html"}}
 {{if .Error}}
-<p style="color: crimson;"><strong>{{.Error}}</strong></p>
-<p><a href="/admin/sessions/new" role="button">Buat session baru</a></p>
+<div class="alert alert-err space-y-3">
+  <p class="font-medium">{{.Error}}</p>
+  <a href="/admin/sessions/new" class="btn btn-primary btn-sm">Buat Session Baru</a>
+</div>
 {{else if eq .Status "connected"}}
-<p><strong>✅ Terhubung!</strong> Redirect ke <a href="/admin/sessions/{{.SessionID}}">detail session</a></p>
-<script>setTimeout(() => window.location = '/admin/sessions/{{.SessionID}}', 1500)</script>
+<div class="alert alert-ok">
+  <strong>Terhubung!</strong> Mengalihkan ke <a href="/admin/sessions/{{.SessionID}}" class="underline">detail session</a>...
+</div>
+<script>setTimeout(() => window.location.assign('/admin/sessions/{{.SessionID}}'), 1200)</script>
 {{else if eq .Status "pair_code_ready"}}
-<p><small>Pairing dengan nomor telepon sedang aktif. Selesaikan proses dari aplikasi WhatsApp.</small></p>
+<div class="alert alert-info">Pairing dengan nomor telepon sedang aktif. Selesaikan proses dari aplikasi WhatsApp.</div>
 {{else if .ImageBase64}}
-<figure>
-  <img class="qr-img" src="data:image/png;base64,{{.ImageBase64}}" alt="QR Code WhatsApp">
-  <figcaption>QR refresh otomatis setiap 3 detik</figcaption>
+<figure class="flex flex-col items-center rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-950">
+  <img class="h-64 w-64 rounded-lg bg-white p-3 shadow-sm" src="data:image/png;base64,{{.ImageBase64}}" alt="QR Code WhatsApp">
+  <figcaption class="mt-3 text-xs text-slate-500 dark:text-slate-400">QR diperbarui otomatis setiap 3 detik</figcaption>
 </figure>
-{{else if .Code}}
-<figure>
-  <img class="qr-img" src="data:image/png;base64,{{.ImageBase64}}" alt="QR Code" onerror="this.style.display='none'">
-  <figcaption>Scan QR di WhatsApp · refresh 3 detik</figcaption>
-</figure>
-<p><small class="mono">Kode: {{truncate .Code 50}}</small></p>
 {{else}}
-<p aria-busy="true">Menunggu QR code...</p>
+<div class="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+  Menunggu QR code dari WhatsApp...
+</div>
 {{end}}
 {{end}}

@@ -1,24 +1,21 @@
 {{define "dashboard"}}
 {{template "layout_head" .}}
-{{template "dashboard_page" .}}
-{{template "layout_foot" .}}
-{{end}}
-
-{{define "dashboard_page"}}
-<header>
-  <h1>Dashboard</h1>
-  <p>Monitor session WhatsApp, status koneksi, dan aktivitas pesan.</p>
-</header>
-
-<div class="actions" style="margin-bottom: 1.5rem;">
-  <a href="/admin/sessions/new" role="button">+ Buat Session Baru</a>
-  <a href="/admin/messages" role="button" class="outline">Log Pesan</a>
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight">Dashboard</h1>
+    <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Monitor session WhatsApp, status koneksi, antrian retry, dan aktivitas pesan.</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="button" data-toggle-poll aria-pressed="false" class="btn btn-secondary btn-sm">Jeda Auto-Refresh</button>
+    <a href="/admin/sessions/new" class="btn btn-primary btn-sm">+ Session Baru</a>
+  </div>
 </div>
 
 <div id="dashboard-content"
      hx-get="/admin/partials/dashboard"
      hx-trigger="load, every 5s"
      hx-swap="innerHTML">
-  <p aria-busy="true">Memuat dashboard...</p>
+  <div class="card card-body text-sm text-slate-500 dark:text-slate-400">Memuat dashboard...</div>
 </div>
+{{template "layout_foot" .}}
 {{end}}

@@ -1,18 +1,19 @@
 {{define "partials/pair_code_box.html"}}
 {{if .Error}}
-<div class="alert err"><strong>Gagal membuat kode:</strong> {{.Error}}</div>
+<div class="alert alert-err"><strong>Gagal membuat kode:</strong> {{.Error}}</div>
 {{else}}
-<div class="pair-code-card">
-  <p>Kode untuk <strong>+{{.Phone}}</strong></p>
-  <p class="pair-code">{{.Code}}</p>
-  <ol>
+<div class="rounded-xl border border-emerald-500/40 bg-emerald-50/70 p-4 dark:bg-emerald-950/30">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <p class="text-xs font-medium text-slate-600 dark:text-slate-300">Pairing code untuk <strong class="font-mono">+{{.Phone}}</strong></p>
+    <button type="button" data-copy="{{.Code}}" data-copy-label="Pairing code disalin" class="btn btn-primary btn-sm">Salin Kode</button>
+  </div>
+  <p class="my-3 text-center font-mono text-3xl font-bold tracking-[0.2em] text-emerald-700 dark:text-emerald-300">{{.Code}}</p>
+  <ol class="list-decimal space-y-1 pl-5 text-xs text-slate-600 dark:text-slate-300">
     <li>Buka WhatsApp di ponsel.</li>
-    <li>Pilih <strong>Perangkat tertaut</strong> lalu <strong>Tautkan perangkat</strong>.</li>
-    <li>Pilih <strong>Tautkan dengan nomor telepon</strong>.</li>
-    <li>Masukkan kode di atas sebelum kedaluwarsa.</li>
+    <li>Pilih <strong>Perangkat tertaut</strong> → <strong>Tautkan perangkat</strong>.</li>
+    <li>Pilih <strong>Tautkan dengan nomor telepon</strong> lalu masukkan kode di atas.</li>
   </ol>
-  <small>Jangan bagikan kode ini kepada orang lain.</small>
-  <p><small>Setelah kode dibuat, session ini tetap memakai metode nomor. Buat session baru jika ingin beralih ke QR.</small></p>
+  <p class="mt-2.5 text-[11px] text-slate-500 dark:text-slate-400">Halaman ini akan otomatis beralih ke Detail Session begitu terhubung.</p>
 </div>
 {{end}}
 {{end}}

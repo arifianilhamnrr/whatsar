@@ -79,10 +79,60 @@ func (m *Manager) ListAllMessages(ctx context.Context, limit, offset int) ([]*ap
 	return m.db.ListAllMessages(ctx, limit, offset)
 }
 
+func (m *Manager) QueryMessages(ctx context.Context, filter appstore.MessageFilter) ([]*appstore.MessageRecord, int, error) {
+	return m.db.QueryMessages(ctx, filter)
+}
+
+func (m *Manager) ListQueue(ctx context.Context, status string, limit, offset int) ([]*appstore.QueueRecord, int, error) {
+	return m.db.ListQueue(ctx, status, limit, offset)
+}
+
+func (m *Manager) RetryQueueNow(ctx context.Context, id string) error {
+	return m.db.RetryQueueNow(ctx, id)
+}
+
+func (m *Manager) DeleteQueueItem(ctx context.Context, id string) error {
+	return m.db.DeleteQueueItem(ctx, id)
+}
+
 func (m *Manager) RegisterWebhook(ctx context.Context, wh *appstore.WebhookRecord) error {
+	if wh.SessionID != "" {
+		rec, err := m.db.GetSession(ctx, wh.SessionID)
+		if err != nil {
+			return err
+		}
+		if rec == nil {
+			return fmt.Errorf("session %s tidak ditemukan", wh.SessionID)
+		}
+	}
 	return m.db.CreateWebhook(ctx, wh)
 }
 
 func (m *Manager) ListWebhooks(ctx context.Context, sessionID string) ([]*appstore.WebhookRecord, error) {
 	return m.db.ListWebhooks(ctx, sessionID)
+}
+
+func (m *Manager) ListAllWebhooks(ctx context.Context, sessionID string) ([]*appstore.WebhookRecord, error) {
+	return m.db.ListAllWebhooks(ctx, sessionID)
+}
+
+func (m *Manager) GetWebhook(ctx context.Context, id string) (*appstore.WebhookRecord, error) {
+	return m.db.GetWebhook(ctx, id)
+}
+
+func (m *Manager) UpdateWebhook(ctx context.Context, wh *appstore.WebhookRecord) error {
+	if wh.SessionID != "" {
+		rec, err := m.db.GetSession(ctx, wh.SessionID)
+		if err != nil {
+			return err
+		}
+		if rec == nil {
+			return fmt.Errorf("session %s tidak ditemukan", wh.SessionID)
+		}
+	}
+	return m.db.UpdateWebhook(ctx, wh)
+}
+
+func (m *Manager) DeleteWebhook(ctx context.Context, id string) error {
+	return m.db.DeleteWebhook(ctx, id)
 }

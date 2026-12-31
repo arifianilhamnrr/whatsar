@@ -83,6 +83,17 @@ func (db *DB) UpdateSessionPaired(ctx context.Context, id, waJID, phone, status 
 	return nil
 }
 
+func (db *DB) ClearSessionPairing(ctx context.Context, id, status string) error {
+	_, err := db.conn.ExecContext(ctx,
+		`UPDATE sessions SET wa_jid = NULL, phone = NULL, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+		status, id,
+	)
+	if err != nil {
+		return fmt.Errorf("clear session pairing: %w", err)
+	}
+	return nil
+}
+
 func (db *DB) DeleteSession(ctx context.Context, id string) error {
 	tx, err := db.conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -91,6 +102,7 @@ func (db *DB) DeleteSession(ctx context.Context, id string) error {
 	defer tx.Rollback()
 
 	for _, query := range []string{
+		`DELETE FROM media_files WHERE session_id = ?`,
 		`DELETE FROM messages WHERE session_id = ?`,
 		`DELETE FROM message_queue WHERE session_id = ?`,
 		`DELETE FROM webhooks WHERE session_id = ?`,

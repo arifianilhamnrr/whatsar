@@ -24,20 +24,30 @@ func main() {
 		log.Fatalf("config: %v", err)
 	}
 
-	dataDir := filepath.Dir(cfg.DBPath)
+	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-	// Placeholder manager untuk dispatcher wiring
+	dataDir := filepath.Dir(cfg.DBPath)
 	var dispatcher *webhook.Dispatcher
 
 	mgr, err := wa.NewManager(wa.Options{
-		DataDir:     dataDir,
-		AppDBPath:   cfg.DBPath,
-		MaxSessions: cfg.MaxSessions,
-		LogLevel:    cfg.LogLevel,
+		DataDir:            dataDir,
+		AppDBPath:          cfg.DBPath,
+		MaxSessions:        cfg.MaxSessions,
+		LogLevel:           cfg.LogLevel,
+		PublicURL:          cfg.PublicURL,
+		AllowPrivateURLs:   cfg.AllowPrivateURLs,
+		MediaMaxMB:         cfg.MediaMaxMB,
+		MediaRetentionDays: cfg.MediaRetentionDays,
 		OnMessage: func(msg wa.IncomingMessage) {
-			log.Printf("[wa] %s ← %s: %s", msg.SessionID[:8], msg.From, msg.Body)
+			log.Printf("[wa] %s ← %s (%s): %s", msg.SessionID[:8], msg.From, msg.Type, msg.Body)
 			if dispatcher != nil {
 				dispatcher.Handle(msg)
+			}
+		},
+		OnEvent: func(evt wa.WebhookEvent) {
+			if dispatcher != nil {
+				dispatcher.HandleEvent(evt)
 			}
 		},
 	})
@@ -46,13 +56,11 @@ func main() {
 	}
 	defer mgr.Close()
 
-	dispatcher = webhook.NewDispatcher(mgr)
-
-	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	dispatcher = webhook.NewDispatcher(rootCtx, mgr)
 	mgr.StartQueueWorker(rootCtx)
+	mgr.StartMediaCleanupWorker(rootCtx)
 
-	// Reconnect paired sessions
+	// Reconnect restored active sessions (stopped/failed sessions are skipped by restoreSessions).
 	for _, sess := range mgr.List() {
 		if sess.Phone() != "" {
 			go func(s *wa.Session) {
@@ -70,7 +78,14 @@ func main() {
 
 	adminAuth := admin.NewPasswordStore(mgr.AppDB(), cfg.AdminPassword)
 	adminKeys := admin.NewAPIKeyStore(mgr.AppDB(), cfg.APIKey)
-	adminH := &admin.Handler{Cfg: cfg, Mgr: mgr, Render: renderer, Auth: adminAuth, Keys: adminKeys}
+	adminH := &admin.Handler{
+		Cfg:        cfg,
+		Mgr:        mgr,
+		Dispatcher: dispatcher,
+		Render:     renderer,
+		Auth:       adminAuth,
+		Keys:       adminKeys,
+	}
 	router := api.NewRouter(cfg, mgr, adminH)
 	addr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
 
@@ -83,9 +98,9 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("whatsar API → http://%s", addr)
+		log.Printf("whatsar API  → http://%s", addr)
 		log.Printf("health check → http://%s/health", addr)
-		log.Printf("admin UI    → http://%s/admin", addr)
+		log.Printf("admin UI     → http://%s/admin", addr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("server: %v", err)
 		}

@@ -1,0 +1,81 @@
+{{define "partials/webhooks_list.html"}}
+{{if not .Webhooks}}
+<div class="card card-body text-center text-sm text-slate-500 dark:text-slate-400">
+  Belum ada webhook terdaftar. Tambahkan webhook di form atas untuk menerima event real-time.
+</div>
+{{else}}
+<div tabindex="0" role="region" aria-label="Daftar webhook" class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>URL &amp; Scope</th>
+        <th>Events</th>
+        <th>Status &amp; Delivery Terakhir</th>
+        <th class="text-right">Aksi</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Webhooks}}
+      <tr>
+        <td class="max-w-sm">
+          <div class="break-all font-mono text-xs font-medium text-slate-900 dark:text-white">{{.URL}}</div>
+          <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+            {{if .SessionID}}
+              <span class="badge badge-muted font-mono">session: {{slice .SessionID 0 8}}…</span>
+            {{else}}
+              <span class="badge badge-info">global</span>
+            {{end}}
+            {{if .HasSecret}}<span class="badge badge-ok">HMAC aktif</span>{{end}}
+          </div>
+          <div id="wh-test-{{.ID}}" class="mt-2"></div>
+        </td>
+        <td>
+          <div class="flex flex-wrap gap-1">
+            {{range .Events}}
+            <span class="badge badge-muted font-mono">{{.}}</span>
+            {{end}}
+          </div>
+        </td>
+        <td class="whitespace-nowrap">
+          <div>{{if .Active}}<span class="badge badge-ok">aktif</span>{{else}}<span class="badge badge-muted">nonaktif</span>{{end}}</div>
+          {{if .LastTriggeredAt}}
+          <div class="mt-1 text-[11px] font-mono">
+            {{if and (ge .LastStatus 200) (lt .LastStatus 400)}}
+              <span class="text-emerald-600 dark:text-emerald-400">HTTP {{.LastStatus}}</span>
+            {{else}}
+              <span class="text-rose-600 dark:text-rose-400">{{if .LastError}}{{.LastError}}{{else}}HTTP {{.LastStatus}}{{end}}</span>
+            {{end}}
+            <span class="text-slate-400"> · {{fmtTimePtr .LastTriggeredAt}}</span>
+          </div>
+          {{else}}
+          <div class="mt-1 text-[11px] text-slate-400">Belum pernah dipicu</div>
+          {{end}}
+        </td>
+        <td class="text-right whitespace-nowrap">
+          <div class="inline-flex items-center gap-1.5">
+            <button type="button"
+                    hx-post="/admin/webhooks/{{.ID}}/test"
+                    hx-target="#wh-test-{{.ID}}"
+                    hx-swap="innerHTML"
+                    class="btn btn-secondary btn-sm">Test Ping</button>
+            <button type="button"
+                    hx-post="/admin/webhooks/{{.ID}}/toggle"
+                    hx-target="#webhooks-list"
+                    hx-swap="innerHTML"
+                    class="btn btn-secondary btn-sm">{{if .Active}}Matikan{{else}}Aktifkan{{end}}</button>
+            <button type="button"
+                    hx-delete="/admin/webhooks/{{.ID}}"
+                    data-confirm="Hapus webhook {{.URL}}?"
+                    data-confirm-title="Hapus webhook?"
+                    data-confirm-action="Hapus"
+                    data-confirm-reload="true"
+                    class="btn btn-danger btn-sm">Hapus</button>
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
+{{end}}

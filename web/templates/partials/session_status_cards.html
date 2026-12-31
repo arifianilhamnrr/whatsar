@@ -1,0 +1,38 @@
+{{define "partials/session_status_cards.html"}}
+<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <div class="card card-body py-4">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Status Koneksi</p>
+    <div class="mt-2 flex items-center gap-2">
+      <span class="h-2.5 w-2.5 rounded-full {{if .Info.Connected}}bg-emerald-500 ring-2 ring-emerald-500/30{{else}}bg-slate-400{{end}}"></span>
+      {{statusBadge .Info.Status | safeHTML}}
+    </div>
+    <p class="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+      {{if .Info.InMemory}}Loaded di memori{{else}}Offline (klik Reconnect){{end}}
+    </p>
+  </div>
+
+  <div class="card card-body py-4">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Nomor WhatsApp</p>
+    <p class="mt-1.5 font-mono text-base font-bold text-slate-900 dark:text-white">
+      {{if .Info.Phone}}+{{.Info.Phone}}{{else}}<span class="text-sm font-normal italic text-slate-400">Belum paired</span>{{end}}
+    </p>
+    {{if .Info.WAJID}}<p class="mt-0.5 truncate font-mono text-[11px] text-slate-500" title="{{.Info.WAJID}}">{{.Info.WAJID}}</p>{{end}}
+  </div>
+
+  <div class="card card-body py-4">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Aktivitas Pesan</p>
+    <p class="mt-1.5 font-mono text-base font-bold text-slate-900 dark:text-white">{{.Info.MessagesIn}} masuk · {{.Info.MessagesOut}} keluar</p>
+    {{if .Info.LastMessage}}
+    <p class="mt-0.5 truncate text-[11px] text-slate-500" title="{{.Info.LastMessage}}">{{truncate .Info.LastMessage 36}}</p>
+    {{else}}
+    <p class="mt-0.5 text-[11px] text-slate-400">Belum ada pesan</p>
+    {{end}}
+  </div>
+
+  <div class="card card-body py-4">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Terakhir Update</p>
+    <p class="mt-1.5 font-mono text-base font-bold text-slate-900 dark:text-white">{{fmtTime .Info.UpdatedAt}}</p>
+    <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Dibuat {{fmtTime .Info.CreatedAt}}</p>
+  </div>
+</div>
+{{end}}

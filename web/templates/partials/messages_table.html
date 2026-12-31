@@ -1,26 +1,82 @@
 {{define "partials/messages_table.html"}}
 {{if not .Messages}}
-<p>Belum ada pesan.</p>
+<div class="card card-body text-center text-sm text-slate-500 dark:text-slate-400">
+  Tidak ada pesan yang sesuai filter.
+</div>
 {{else}}
-<table>
-  <thead>
-    <tr>
-      <th>Waktu</th>
-      <th>Arah</th>
-      <th>Dari/Ke</th>
-      <th>Pesan</th>
-    </tr>
-  </thead>
-  <tbody>
-    {{range .Messages}}
-    <tr>
-      <td class="mono">{{fmtTime .CreatedAt}}</td>
-      <td>{{if eq .Direction "in"}}← in{{else}}→ out{{end}}</td>
-      <td class="mono">{{.RemoteJID}}</td>
-      <td>{{.Body}}</td>
-    </tr>
+<div tabindex="0" role="region" aria-label="Tabel log pesan" class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Waktu</th>
+        {{if not .HideSession}}<th>Session</th>{{end}}
+        <th>Arah</th>
+        <th>Tipe</th>
+        <th>Dari / Ke</th>
+        <th>Pesan &amp; Media</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Messages}}
+      <tr>
+        <td class="whitespace-nowrap font-mono text-xs text-slate-500">{{fmtTime .CreatedAt}}</td>
+        {{if not $.HideSession}}
+        <td class="whitespace-nowrap text-xs font-medium">
+          <a href="/admin/sessions/{{.SessionID}}" class="hover:text-emerald-600 hover:underline dark:hover:text-emerald-400">
+            {{if .SessionName}}{{.SessionName}}{{else}}<code class="font-mono">{{slice .SessionID 0 8}}…</code>{{end}}
+          </a>
+        </td>
+        {{end}}
+        <td class="whitespace-nowrap">
+          {{if eq .Direction "in"}}<span class="badge badge-ok">← masuk</span>{{else}}<span class="badge badge-info">→ keluar</span>{{end}}
+        </td>
+        <td class="whitespace-nowrap"><span class="badge badge-muted font-mono">{{if .MsgType}}{{.MsgType}}{{else}}text{{end}}</span></td>
+        <td class="whitespace-nowrap font-mono text-xs">{{.RemoteJID}}</td>
+        <td class="max-w-md break-words text-xs">
+          <div>{{.Body}}</div>
+          {{if .MediaID}}
+          <div class="mt-1.5 flex flex-wrap items-center gap-2">
+            {{if hasPrefix .MediaMime "image/"}}
+            <a href="/admin/media/{{.MediaID}}" target="_blank" class="inline-block overflow-hidden rounded border border-slate-200 dark:border-slate-700">
+              <img src="/admin/media/{{.MediaID}}" alt="{{.MediaFilename}}" class="h-14 w-auto max-w-28 object-cover" loading="lazy">
+            </a>
+            {{end}}
+            <a href="/admin/media/{{.MediaID}}?download=1" class="btn btn-secondary btn-sm py-0.5 text-[11px]">
+              Unduh{{if .MediaFilename}} ({{truncate .MediaFilename 24}}){{end}}
+            </a>
+          </div>
+          {{end}}
+        </td>
+        <td class="whitespace-nowrap">{{msgBadge .Status | safeHTML}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+
+{{if gt .Total 0}}
+<div class="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500 dark:text-slate-400">
+  <span>Menampilkan halaman <strong>{{.Page}}</strong> dari <strong>{{.TotalPages}}</strong> (total {{.Total}} pesan)</span>
+  {{if gt .TotalPages 1}}
+  <div class="flex items-center gap-1.5">
+    {{if .HasPrev}}
+    <button type="button"
+            hx-get="/admin/partials/messages?session_id={{.Filter.SessionID}}&direction={{.Filter.Direction}}&type={{.Filter.MsgType}}&status={{.Filter.Status}}&q={{.Filter.Search}}&page={{sub .Page 1}}{{if .HideSession}}&compact=1{{end}}"
+            hx-target="closest div[hx-get]"
+            hx-swap="innerHTML"
+            class="btn btn-secondary btn-sm">← Sebelumnya</button>
     {{end}}
-  </tbody>
-</table>
+    {{if .HasNext}}
+    <button type="button"
+            hx-get="/admin/partials/messages?session_id={{.Filter.SessionID}}&direction={{.Filter.Direction}}&type={{.Filter.MsgType}}&status={{.Filter.Status}}&q={{.Filter.Search}}&page={{add .Page 1}}{{if .HideSession}}&compact=1{{end}}"
+            hx-target="closest div[hx-get]"
+            hx-swap="innerHTML"
+            class="btn btn-secondary btn-sm">Berikutnya →</button>
+    {{end}}
+  </div>
+  {{end}}
+</div>
+{{end}}
 {{end}}
 {{end}}

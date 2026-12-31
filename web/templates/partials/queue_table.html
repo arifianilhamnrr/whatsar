@@ -1,0 +1,65 @@
+{{define "partials/queue_table.html"}}
+{{if not .Items}}
+<div class="card card-body text-center text-sm text-slate-500 dark:text-slate-400">
+  Antrian retry kosong.
+</div>
+{{else}}
+<div tabindex="0" role="region" aria-label="Tabel antrian retry" class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Waktu</th>
+        <th>Tujuan &amp; Tipe</th>
+        <th>Status &amp; Attempt</th>
+        <th>Error Terakhir</th>
+        <th class="text-right">Aksi</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Items}}
+      <tr>
+        <td class="whitespace-nowrap font-mono text-xs text-slate-500">
+          <div>{{fmtTime .CreatedAt}}</div>
+          <div class="text-[11px] text-slate-400">Next: {{fmtTime .NextRetryAt}}</div>
+        </td>
+        <td>
+          <div class="font-mono text-xs font-medium text-slate-900 dark:text-white">{{.Recipient}}</div>
+          <div class="mt-0.5 flex items-center gap-1.5">
+            <span class="badge badge-muted font-mono">{{.MsgType}}</span>
+            {{if .FileName}}<span class="text-[11px] text-slate-500">{{truncate .FileName 24}}</span>{{end}}
+          </div>
+        </td>
+        <td class="whitespace-nowrap">
+          {{queueBadge .Status | safeHTML}}
+          <div class="mt-1 font-mono text-[11px] text-slate-500">{{.Attempts}} / {{.MaxAttempts}} percobaan</div>
+        </td>
+        <td class="max-w-xs break-words text-xs text-rose-600 dark:text-rose-400">
+          {{if .LastError}}{{truncate .LastError 120}}{{else}}<span class="text-slate-400">—</span>{{end}}
+        </td>
+        <td class="text-right whitespace-nowrap">
+          <div class="inline-flex items-center gap-1.5">
+            {{if ne .Status "sent"}}
+            <button type="button"
+                    hx-post="/admin/queue/{{.ID}}/retry?status={{$.Status}}"
+                    hx-target="#queue-results"
+                    hx-swap="innerHTML"
+                    class="btn btn-secondary btn-sm">Retry Sekarang</button>
+            {{end}}
+            <button type="button"
+                    hx-delete="/admin/queue/{{.ID}}"
+                    data-confirm="Hapus item antrian ini secara permanen?"
+                    data-confirm-title="Hapus antrian?"
+                    data-confirm-action="Hapus"
+                    data-confirm-remove="tr"
+                    data-confirm-toast="Item antrian dihapus"
+                    class="btn btn-danger btn-sm">Hapus</button>
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+<p class="mt-2.5 text-xs text-slate-500 dark:text-slate-400">Total {{.Total}} item antrian.</p>
+{{end}}
+{{end}}

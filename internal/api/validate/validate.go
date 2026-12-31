@@ -2,11 +2,13 @@ package validate
 
 import (
 	"fmt"
-	"net/url"
+	"math"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/whatsar/whatsar/internal/netguard"
 )
 
 const (
@@ -16,14 +18,14 @@ const (
 	MaxURLLen        = 2048
 	MaxSessionName   = 64
 	MaxWebhookSecret = 128
+	MaxPhonesBatch   = 50
 	DefaultListLimit = 50
 	MaxListLimit     = 200
 )
 
 var (
 	phoneDigits = regexp.MustCompile(`^\+?[0-9]{8,15}$`)
-	jidPattern  = regexp.MustCompile(`^[0-9]+@(s\.whatsapp\.net|g\.us|lid)$`)
-	filenamePat = regexp.MustCompile(`^[a-zA-Z0-9._ -]+$`)
+	jidPattern  = regexp.MustCompile(`^[0-9-]+@(s\.whatsapp\.net|g\.us|lid)$`)
 )
 
 func SessionID(id string) error {
@@ -37,12 +39,23 @@ func SessionID(id string) error {
 	return nil
 }
 
+func UUID(id, field string) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return fmt.Errorf("%s wajib diisi", field)
+	}
+	if _, err := uuid.Parse(id); err != nil {
+		return fmt.Errorf("%s harus UUID valid", field)
+	}
+	return nil
+}
+
 func SessionName(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil
 	}
-	if len(name) > MaxSessionName {
+	if utf8.RuneCountInString(name) > MaxSessionName {
 		return fmt.Errorf("nama session maks %d karakter", MaxSessionName)
 	}
 	return nil
@@ -83,17 +96,45 @@ func PairingPhone(phone string) error {
 	return nil
 }
 
+func PhonesBatch(phones []string) error {
+	if len(phones) == 0 {
+		return fmt.Errorf("phones wajib diisi minimal 1 nomor")
+	}
+	if len(phones) > MaxPhonesBatch {
+		return fmt.Errorf("maksimal %d nomor per request", MaxPhonesBatch)
+	}
+	for _, p := range phones {
+		if err := Recipient(p); err != nil {
+			return fmt.Errorf("nomor %q tidak valid: %w", p, err)
+		}
+	}
+	return nil
+}
+
 func MessageType(raw string) (string, error) {
 	t := strings.ToLower(strings.TrimSpace(raw))
 	if t == "" {
 		return "text", nil
 	}
 	switch t {
-	case "text", "image", "document":
+	case "text", "image", "document", "video", "audio", "location":
 		return t, nil
 	default:
-		return "", fmt.Errorf("type tidak didukung: %s (text, image, document)", raw)
+		return "", fmt.Errorf("type tidak didukung: %s (text, image, document, video, audio, location)", raw)
 	}
+}
+
+func Coordinates(lat, lng *float64) error {
+	if lat == nil || lng == nil {
+		return fmt.Errorf("latitude dan longitude wajib diisi untuk tipe location")
+	}
+	if math.IsNaN(*lat) || math.IsInf(*lat, 0) || *lat < -90 || *lat > 90 {
+		return fmt.Errorf("latitude harus di antara -90 dan 90")
+	}
+	if math.IsNaN(*lng) || math.IsInf(*lng, 0) || *lng < -180 || *lng > 180 {
+		return fmt.Errorf("longitude harus di antara -180 dan 180")
+	}
+	return nil
 }
 
 func Text(s string, required bool) error {
@@ -101,14 +142,14 @@ func Text(s string, required bool) error {
 	if required && s == "" {
 		return fmt.Errorf("text wajib diisi")
 	}
-	if len(s) > MaxTextLen {
+	if utf8.RuneCountInString(s) > MaxTextLen {
 		return fmt.Errorf("text maks %d karakter", MaxTextLen)
 	}
 	return nil
 }
 
 func Caption(s string) error {
-	if len(s) > MaxCaptionLen {
+	if utf8.RuneCountInString(s) > MaxCaptionLen {
 		return fmt.Errorf("caption maks %d karakter", MaxCaptionLen)
 	}
 	return nil
@@ -119,16 +160,25 @@ func Filename(s string) error {
 	if s == "" {
 		return nil
 	}
-	if len(s) > MaxFilenameLen {
+	if utf8.RuneCountInString(s) > MaxFilenameLen {
 		return fmt.Errorf("filename maks %d karakter", MaxFilenameLen)
 	}
-	if !filenamePat.MatchString(s) {
+	if strings.ContainsAny(s, "/\\\x00") || strings.Contains(s, "..") {
 		return fmt.Errorf("filename mengandung karakter tidak valid")
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("filename mengandung karakter kontrol tidak valid")
+		}
 	}
 	return nil
 }
 
 func HTTPURL(raw string) error {
+	return HTTPURLWithPolicy(raw, true)
+}
+
+func HTTPURLWithPolicy(raw string, allowPrivate bool) error {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return fmt.Errorf("url wajib diisi")
@@ -136,25 +186,36 @@ func HTTPURL(raw string) error {
 	if len(raw) > MaxURLLen {
 		return fmt.Errorf("url terlalu panjang")
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return fmt.Errorf("url tidak valid")
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("url harus http atau https")
-	}
-	return nil
+	return netguard.ValidateURL(raw, allowPrivate)
 }
 
 func WebhookURL(raw string) error {
 	return HTTPURL(raw)
 }
 
+func WebhookURLWithPolicy(raw string, allowPrivate bool) error {
+	return HTTPURLWithPolicy(raw, allowPrivate)
+}
+
+var AllowedWebhookEvents = []string{
+	"message.in",
+	"message.status",
+	"session.connected",
+	"session.disconnected",
+	"*",
+}
+
 func WebhookEvents(events []string) error {
 	if len(events) == 0 {
 		return nil
 	}
-	allowed := map[string]bool{"message.in": true}
+	allowed := map[string]bool{
+		"message.in":           true,
+		"message.status":       true,
+		"session.connected":    true,
+		"session.disconnected": true,
+		"*":                    true,
+	}
 	for _, e := range events {
 		if !allowed[e] {
 			return fmt.Errorf("event tidak didukung: %s", e)

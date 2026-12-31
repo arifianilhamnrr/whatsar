@@ -1,102 +1,127 @@
 {{define "partials/dashboard_content.html"}}
-<!-- Statistik -->
-<div class="grid" style="margin-bottom: 1.5rem;">
-  <article>
-    <header>Session Aktif</header>
-    <h2 style="margin:0;color:#065f46;">{{.Stats.Connected}}</h2>
-    <small>dari {{.Stats.TotalSessions}} total</small>
-  </article>
-  <article>
-    <header>Menunggu QR</header>
-    <h2 style="margin:0;color:#92400e;">{{.Stats.WaitingQR}}</h2>
-    <small>perlu scan pairing</small>
-  </article>
-  <article>
-    <header>Offline / Putus</header>
-    <h2 style="margin:0;color:#6b7280;">{{.Stats.Disconnected}}</h2>
-    <small>tidak terkoneksi</small>
-  </article>
-  <article>
-    <header>Total Pesan</header>
-    <h2 style="margin:0;">{{.Stats.TotalMessages}}</h2>
-    <small>masuk + keluar</small>
-  </article>
+<!-- 5 Metric Cards -->
+<div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+  <div class="card card-body py-4">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Session Aktif</p>
+    <p class="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{{.Stats.Connected}}</p>
+    <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">dari {{.Stats.TotalSessions}} total</p>
+  </div>
+  <div class="card card-body py-4">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Proses Pairing</p>
+    <p class="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">{{.Stats.WaitingQR}}</p>
+    <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">QR / kode / connecting</p>
+  </div>
+  <div class="card card-body py-4">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Offline / Stop</p>
+    <p class="mt-1 text-2xl font-bold text-slate-700 dark:text-slate-300">{{add .Stats.Disconnected .Stats.Failed}}</p>
+    <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">tidak terkoneksi</p>
+  </div>
+  <a href="/admin/queue" class="card card-body py-4 transition hover:border-emerald-400 dark:hover:border-emerald-600">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Antrian Retry</p>
+    <p class="mt-1 text-2xl font-bold {{if gt .Stats.QueuePending 0}}text-amber-600 dark:text-amber-400{{else}}text-slate-900 dark:text-white{{end}}">{{.Stats.QueuePending}}</p>
+    <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">pending di queue</p>
+  </a>
+  <a href="/admin/messages" class="card card-body py-4 col-span-2 sm:col-span-1 transition hover:border-emerald-400 dark:hover:border-emerald-600">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Pesan</p>
+    <p class="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{{.Stats.TotalMessages}}</p>
+    <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">masuk + keluar</p>
+  </a>
 </div>
 
-<div class="slot-bar">
-  {{if .Stats.UnlimitedSlots}}
-  <strong>{{.Stats.PairedSlots}}</strong> nomor terhubung · {{.Stats.InMemorySessions}} di memori
-  {{else}}
-  <strong>{{.Stats.PairedSlots}} / {{.Stats.MaxSessions}}</strong> nomor terhubung
-  {{if gt .Stats.PendingQRSlots 0}} · {{.Stats.PendingQRSlots}} menunggu QR{{end}}
-  {{end}}
-  {{if gt .Stats.Failed 0}} · <span style="color:#991b1b;">{{.Stats.Failed}} gagal</span>{{end}}
+<!-- Slot Bar -->
+<div class="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+  <div>
+    {{if .Stats.UnlimitedSlots}}
+    <strong class="text-slate-900 dark:text-white">{{.Stats.PairedSlots}}</strong> nomor terhubung · {{.Stats.InMemorySessions}} loaded di memori
+    {{else}}
+    <strong class="text-slate-900 dark:text-white">{{.Stats.PairedSlots}} / {{.Stats.MaxSessions}}</strong> slot nomor terhubung
+    {{if gt .Stats.PendingQRSlots 0}} · {{.Stats.PendingQRSlots}} menunggu pairing{{end}}
+    {{end}}
+    {{if gt .Stats.Failed 0}} · <span class="font-medium text-rose-600 dark:text-rose-400">{{.Stats.Failed}} gagal/stop</span>{{end}}
+  </div>
+  <span class="font-mono text-[11px] text-slate-400">Update {{fmtTimeNow}}</span>
 </div>
 
-<section class="sessions-panel">
-  <div class="sessions-panel__head">
-    <h3>Session WhatsApp</h3>
-    <a href="/admin/sessions/new" role="button" class="outline btn-sm">+ Session</a>
+<!-- Sessions Table -->
+<section class="mb-7">
+  <div class="mb-3 flex items-center justify-between gap-3">
+    <h2 class="text-base font-semibold">Session WhatsApp</h2>
+    <a href="/admin/sessions/new" class="btn btn-secondary btn-sm">+ Session</a>
   </div>
 
   {{if not .Sessions}}
-  <p>Belum ada session. <a href="/admin/sessions/new">Buat session pertama</a></p>
+  <div class="card card-body text-center text-sm text-slate-500 dark:text-slate-400">
+    Belum ada session. <a href="/admin/sessions/new" class="font-medium text-emerald-600 hover:underline dark:text-emerald-400">Buat session pertama →</a>
+  </div>
   {{else}}
-  <div class="table-wrap">
-    <table class="sessions-table">
+  <div tabindex="0" role="region" aria-label="Daftar session WhatsApp" class="table-wrap">
+    <table class="data-table">
       <thead>
         <tr>
           <th>Session</th>
           <th>Status</th>
-          <th>Nomor</th>
-          <th class="col-hide-sm">Aktivitas</th>
-          <th class="col-actions">Aksi</th>
+          <th>Nomor &amp; Device</th>
+          <th class="hidden md:table-cell">Aktivitas</th>
+          <th class="text-right">Aksi</th>
         </tr>
       </thead>
       <tbody>
         {{range .Sessions}}
         <tr>
-          <td class="cell-session">
-            <strong>{{.Name}}</strong>
-            <span class="session-id mono" title="{{.ID}}">{{slice .ID 0 8}}…</span>
-          </td>
-          <td class="cell-status">
-            <div class="status-line">
-              <span class="status-dot {{if .Connected}}online{{end}}" title="{{if .Connected}}Online{{else}}Offline{{end}}"></span>
-              {{statusBadge .Status | safeHTML}}
-              {{if not .InMemory}}<span class="badge warn">off srv</span>{{end}}
+          <td>
+            <div class="font-semibold text-slate-900 dark:text-white">{{.Name}}</div>
+            <div class="mt-0.5 flex items-center gap-1.5">
+              <code class="font-mono text-[11px] text-slate-500" title="{{.ID}}">{{slice .ID 0 8}}…</code>
+              <button type="button" data-copy="{{.ID}}" data-copy-label="Session ID disalin" class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer">Salin</button>
             </div>
           </td>
-          <td class="cell-phone">
+          <td class="whitespace-nowrap">
+            <div class="flex items-center gap-1.5">
+              <span class="h-2 w-2 rounded-full {{if .Connected}}bg-emerald-500 ring-2 ring-emerald-500/30{{else}}bg-slate-400{{end}}"></span>
+              {{statusBadge .Status | safeHTML}}
+            </div>
+            {{if not .InMemory}}<span class="mt-1 inline-block text-[10px] text-amber-600 dark:text-amber-400">off memory</span>{{end}}
+          </td>
+          <td class="whitespace-nowrap">
             {{if .Phone}}
-              <span class="mono">+{{.Phone}}</span>
+              <div class="font-mono text-xs font-medium text-slate-900 dark:text-slate-100">+{{.Phone}}</div>
             {{else}}
-              <span class="empty">belum paired</span>
+              <div class="text-xs italic text-slate-400">belum paired</div>
             {{end}}
+            <div class="mt-0.5 text-[11px] text-slate-500">{{deviceLabel .DevicePreset .DeviceVersion}}</div>
           </td>
-          <td class="cell-activity col-hide-sm">
-            <span class="counts mono">{{.MessagesIn}} masuk · {{.MessagesOut}} keluar</span>
+          <td class="hidden md:table-cell max-w-xs">
+            <div class="font-mono text-xs text-slate-600 dark:text-slate-300">{{.MessagesIn}} masuk · {{.MessagesOut}} keluar</div>
             {{if .LastMessage}}
-              <span class="last-msg" title="{{.LastMessage}}">
-                {{if eq .LastDirection "in"}}←{{else}}→{{end}} {{truncate .LastMessage 36}}
-              </span>
+              <div class="mt-0.5 truncate text-xs text-slate-500" title="{{.LastMessage}}">
+                {{if eq .LastDirection "in"}}←{{else}}→{{end}} {{truncate .LastMessage 40}}
+              </div>
             {{else}}
-              <span class="last-msg">belum ada pesan</span>
+              <div class="mt-0.5 text-xs text-slate-400">belum ada pesan</div>
             {{end}}
           </td>
-          <td class="cell-actions">
-            <div class="btn-group">
-              <a href="/admin/sessions/{{.ID}}" role="button" class="outline btn-sm">Detail</a>
+          <td class="text-right whitespace-nowrap">
+            <div class="inline-flex items-center gap-1.5">
+              <a href="/admin/sessions/{{.ID}}" class="btn btn-secondary btn-sm">Detail</a>
               {{if or (eq .Status "qr_ready") (eq .Status "pair_code_ready") (eq .Status "connecting") (eq .Status "created")}}
-              <a href="/admin/sessions/{{.ID}}/pair/phone" role="button" class="btn-sm">Nomor</a>
-              <a href="/admin/sessions/{{.ID}}/pair/qr" role="button" class="secondary btn-sm">QR</a>
+                <a href="/admin/sessions/{{.ID}}/pair/phone" class="btn btn-primary btn-sm">Nomor</a>
+                <a href="/admin/sessions/{{.ID}}/pair/qr" class="btn btn-secondary btn-sm">QR</a>
+              {{else if not .Connected}}
+                <button type="button" class="btn btn-secondary btn-sm"
+                        hx-post="/admin/sessions/{{.ID}}/reconnect"
+                        data-confirm="Sambungkan kembali session {{.Name}}?"
+                        data-confirm-title="Reconnect session?"
+                        data-confirm-action="Reconnect"
+                        data-confirm-danger="false"
+                        data-confirm-toast="Proses reconnect dimulai">Reconnect</button>
               {{end}}
-              <button type="button" class="outline secondary btn-sm danger"
+              <button type="button" class="btn btn-danger btn-sm"
                       hx-delete="/admin/sessions/{{.ID}}"
-                      data-confirm="Session {{.Name}} akan logout dari WhatsApp dan seluruh data session dihapus."
+                      data-confirm="Session {{.Name}} akan logout dari WhatsApp dan seluruh data, media, serta log pesannya dihapus."
                       data-confirm-title="Hapus session?"
                       data-confirm-action="Hapus Session"
-                      data-confirm-remove="tr">Hapus</button>
+                      data-confirm-remove="tr"
+                      data-confirm-toast="Session dihapus">Hapus</button>
             </div>
           </td>
         </tr>
@@ -107,29 +132,46 @@
   {{end}}
 </section>
 
-<!-- Pesan Terbaru -->
-<h3 style="margin-top:2rem;">Pesan Terbaru</h3>
-{{if not .RecentMessages}}
-<p><em>Belum ada pesan tercatat.</em></p>
-{{else}}
-<table>
-  <thead>
-    <tr><th>Waktu</th><th>Session</th><th>Arah</th><th>Dari/Ke</th><th>Isi</th></tr>
-  </thead>
-  <tbody>
-    {{range .RecentMessages}}
-    <tr>
-      <td class="mono"><small>{{fmtTime .CreatedAt}}</small></td>
-      <td class="mono"><small>{{slice .SessionID 0 8}}…</small></td>
-      <td>{{if eq .Direction "in"}}<span style="color:green;">← masuk</span>{{else}}<span style="color:blue;">→ keluar</span>{{end}}</td>
-      <td class="mono"><small>{{.RemoteJID}}</small></td>
-      <td>{{truncate .Body 60}}</td>
-    </tr>
-    {{end}}
-  </tbody>
-</table>
-<p><a href="/admin/messages">Lihat semua pesan →</a></p>
-{{end}}
-
-<p style="margin-top:1rem;"><small>⟳ Auto-refresh setiap 5 detik · {{fmtTimeNow}}</small></p>
+<!-- Recent Messages -->
+<section>
+  <div class="mb-3 flex items-center justify-between gap-3">
+    <h2 class="text-base font-semibold">Pesan Terbaru</h2>
+    <a href="/admin/messages" class="text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400">Lihat semua →</a>
+  </div>
+  {{if not .RecentMessages}}
+  <div class="card card-body text-sm text-slate-500 dark:text-slate-400">Belum ada pesan tercatat.</div>
+  {{else}}
+  <div tabindex="0" role="region" aria-label="Pesan terbaru" class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Waktu</th>
+          <th>Session</th>
+          <th>Arah</th>
+          <th>Dari / Ke</th>
+          <th>Isi Pesan</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .RecentMessages}}
+        <tr>
+          <td class="whitespace-nowrap font-mono text-xs text-slate-500">{{fmtTime .CreatedAt}}</td>
+          <td class="whitespace-nowrap text-xs font-medium">{{if .SessionName}}{{.SessionName}}{{else}}<code class="font-mono">{{slice .SessionID 0 8}}…</code>{{end}}</td>
+          <td class="whitespace-nowrap">
+            {{if eq .Direction "in"}}<span class="badge badge-ok">← masuk</span>{{else}}<span class="badge badge-info">→ keluar</span>{{end}}
+          </td>
+          <td class="whitespace-nowrap font-mono text-xs">{{.RemoteJID}}</td>
+          <td class="max-w-xs truncate text-xs">
+            {{truncate .Body 64}}
+            {{if .MediaID}}<a href="/admin/media/{{.MediaID}}" target="_blank" class="ml-1.5 text-emerald-600 underline dark:text-emerald-400">[media]</a>{{end}}
+          </td>
+          <td class="whitespace-nowrap">{{msgBadge .Status | safeHTML}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</section>
 {{end}}

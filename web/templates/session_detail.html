@@ -1,83 +1,249 @@
 {{define "session_detail"}}
 {{template "layout_head" .}}
-{{template "session_detail_page" .}}
-{{template "layout_foot" .}}
-{{end}}
-
-{{define "session_detail_page"}}
-<header>
-  <h1>{{.Info.Name}}</h1>
-  <p class="mono">{{.Info.ID}}</p>
-</header>
-
-<div class="grid">
-  <article>
-    <header>Status</header>
-    <p>{{if .Info.Connected}}🟢 Online{{else}}⚫ Offline{{end}} {{statusBadge .Info.Status | safeHTML}}</p>
-    {{if .Info.InMemory}}<small>Loaded di memori</small>{{else}}<small class="badge warn">Tidak loaded — restart server</small>{{end}}
-  </article>
-  <article>
-    <header>Nomor WhatsApp</header>
-    <p>{{if .Info.Phone}}<strong class="mono">+{{.Info.Phone}}</strong>{{else}}<em>Belum paired</em>{{end}}</p>
-    {{if .Info.WAJID}}<small class="mono">{{.Info.WAJID}}</small>{{end}}
-  </article>
-  <article>
-    <header>Pesan</header>
-    <p><span class="mono">{{.Info.MessagesIn}}</span> masuk · <span class="mono">{{.Info.MessagesOut}}</span> keluar</p>
-  </article>
-  <article>
-    <header>Terakhir Update</header>
-    <p class="mono">{{fmtTime .Info.UpdatedAt}}</p>
-    <small>Dibuat {{fmtTime .Info.CreatedAt}}</small>
-  </article>
-</div>
-
-{{if .Info.LastMessage}}
-<article>
-  <header>Pesan Terakhir</header>
-  <p>{{if eq .Info.LastDirection "in"}}←{{else}}→{{end}} {{.Info.LastMessage}}</p>
-  <small class="mono">{{fmtTime .Info.LastMessageAt}}</small>
-</article>
-{{end}}
-
-<article>
-  <h3>Kirim Pesan Tes</h3>
-  <form hx-post="/admin/sessions/{{.Info.ID}}/send"
-        hx-target="#send-result"
-        hx-swap="innerHTML">
-    <div class="grid">
-      <label>Nomor tujuan
-        <input type="text" name="to" placeholder="628123456789" required>
-      </label>
-      <label>Pesan
-        <input type="text" name="text" placeholder="Halo dari whatsar" required>
-      </label>
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+  <div>
+    <div class="flex flex-wrap items-center gap-2">
+      <h1 class="text-2xl font-bold tracking-tight">{{.Info.Name}}</h1>
+      <span class="badge badge-muted font-mono">{{deviceLabel .Info.DevicePreset .Info.DeviceVersion}}</span>
     </div>
-    <button type="submit">Kirim</button>
-  </form>
-  <div id="send-result"></div>
-</article>
+    <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+      <code class="font-mono">{{.Info.ID}}</code>
+      <button type="button" data-copy="{{.Info.ID}}" data-copy-label="Session ID disalin" class="btn btn-secondary btn-sm py-0.5 px-2 text-[11px]">Salin ID</button>
+    </div>
+  </div>
 
-<article>
-  <h3>Log Pesan Session</h3>
-  <div hx-get="/admin/partials/messages?session_id={{.Info.ID}}"
-       hx-trigger="load, every 5s"
-       hx-swap="innerHTML">Memuat...</div>
-</article>
-
-<div class="actions">
-  <a href="/admin">← Dashboard</a>
-  {{if not .Info.Connected}}
-  <a href="/admin/sessions/{{.Info.ID}}/pair/phone" role="button" class="outline">Via Nomor</a>
-  <a href="/admin/sessions/{{.Info.ID}}/pair/qr" role="button" class="outline">Via QR</a>
-  {{end}}
-  <button class="outline"
-          hx-delete="/admin/sessions/{{.Info.ID}}"
-          data-confirm="Session {{.Info.Name}} akan logout dari WhatsApp dan seluruh data session dihapus."
-          data-confirm-title="Hapus session?"
-          data-confirm-action="Hapus Session"
-          data-confirm-redirect="/admin">
-    Hapus Session
-  </button>
+  <div class="flex flex-wrap items-center gap-2">
+    <a href="/admin" class="btn btn-ghost btn-sm">← Dashboard</a>
+    <button type="button" class="btn btn-secondary btn-sm"
+            hx-post="/admin/sessions/{{.Info.ID}}/reconnect"
+            data-confirm="Muat ulang dan sambungkan kembali session {{.Info.Name}}?"
+            data-confirm-title="Reconnect session?"
+            data-confirm-action="Reconnect"
+            data-confirm-danger="false"
+            data-confirm-reload="true">Reconnect</button>
+    {{if .Info.Connected}}
+    <button type="button" class="btn btn-secondary btn-sm"
+            hx-post="/admin/sessions/{{.Info.ID}}/disconnect"
+            data-confirm="Session {{.Info.Name}} akan diputus sementara (tetap offline saat restart sampai di-Reconnect). Riwayat pesan tetap aman."
+            data-confirm-title="Disconnect sementara?"
+            data-confirm-action="Disconnect"
+            data-confirm-reload="true">Disconnect</button>
+    {{else}}
+    <a href="/admin/sessions/{{.Info.ID}}/pair/phone" class="btn btn-primary btn-sm">Pair Nomor</a>
+    <a href="/admin/sessions/{{.Info.ID}}/pair/qr" class="btn btn-secondary btn-sm">Pair QR</a>
+    {{end}}
+    {{if .Info.Phone}}
+    <button type="button" class="btn btn-danger btn-sm"
+            hx-post="/admin/sessions/{{.Info.ID}}/logout"
+            data-confirm="Perangkat WhatsApp akan di-logout dari session {{.Info.Name}}, tetapi log pesan tetap disimpan."
+            data-confirm-title="Logout WhatsApp?"
+            data-confirm-action="Logout WA"
+            data-confirm-reload="true">Logout WA</button>
+    {{end}}
+    <button type="button" class="btn btn-danger btn-sm"
+            hx-delete="/admin/sessions/{{.Info.ID}}"
+            data-confirm="Session {{.Info.Name}} akan di-logout dan seluruh data, media, webhook session, serta log pesannya dihapus permanen."
+            data-confirm-title="Hapus session permanen?"
+            data-confirm-action="Hapus Session"
+            data-confirm-redirect="/admin">Hapus</button>
+  </div>
 </div>
+
+<!-- Live Status Cards -->
+<div id="session-cards"
+     hx-get="/admin/sessions/{{.Info.ID}}/cards-partial"
+     hx-trigger="load, every 5s"
+     hx-swap="innerHTML">
+  {{template "partials/session_status_cards.html" .}}
+</div>
+
+<!-- Kirim Pesan Tes (Multi-tipe + Upload File / URL) -->
+<div class="card mt-6">
+  <div class="card-head">
+    <div>
+      <h2 class="text-base font-semibold">Kirim Pesan Tes</h2>
+      <p class="text-xs text-slate-500 dark:text-slate-400">Uji kirim teks, gambar, dokumen, video, audio/voice note, atau lokasi.</p>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="mb-4 flex flex-wrap gap-1.5 border-b border-slate-200 pb-3 dark:border-slate-800" id="send-tabs">
+      <button type="button" data-send-tab="text" class="btn btn-sm btn-primary">Teks</button>
+      <button type="button" data-send-tab="image" class="btn btn-sm btn-secondary">Gambar</button>
+      <button type="button" data-send-tab="document" class="btn btn-sm btn-secondary">Dokumen</button>
+      <button type="button" data-send-tab="video" class="btn btn-sm btn-secondary">Video</button>
+      <button type="button" data-send-tab="audio" class="btn btn-sm btn-secondary">Audio</button>
+      <button type="button" data-send-tab="location" class="btn btn-sm btn-secondary">Lokasi</button>
+    </div>
+
+    <form id="test-send-form"
+          hx-post="/admin/sessions/{{.Info.ID}}/send"
+          hx-encoding="multipart/form-data"
+          hx-target="#send-result"
+          hx-swap="innerHTML"
+          hx-disabled-elt="find button[type=submit]"
+          class="space-y-4">
+      <input type="hidden" name="type" id="send-type-input" value="text">
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label for="send-to" class="label">Nomor Tujuan / JID Grup</label>
+          <input id="send-to" type="text" name="to" placeholder="6281234567890 atau 120363...@g.us" required class="input font-mono">
+        </div>
+        <div>
+          <label for="send-reply" class="label">Reply Message ID <span class="font-normal text-slate-400">(opsional)</span></label>
+          <input id="send-reply" type="text" name="reply_to" placeholder="3EB0..." class="input font-mono">
+        </div>
+      </div>
+
+      <!-- Text field -->
+      <div data-send-panel="text">
+        <label for="send-text" class="label">Isi Pesan</label>
+        <textarea id="send-text" name="text" rows="3" placeholder="Tulis pesan di sini (mendukung multi-baris)..." class="input"></textarea>
+      </div>
+
+      <!-- Media fields (image, document, video, audio) -->
+      <div data-send-panel="media" class="hidden space-y-4">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="send-file" class="label">Upload File Langsung</label>
+            <input id="send-file" type="file" name="media_file" class="input file:mr-3 file:rounded-md file:border-0 file:bg-emerald-50 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-emerald-700 dark:file:bg-emerald-500/15 dark:file:text-emerald-300">
+          </div>
+          <div>
+            <label for="send-url" class="label">Atau Tempel URL Media</label>
+            <input id="send-url" type="url" name="media_url" placeholder="https://example.com/file..." class="input font-mono">
+          </div>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div data-send-caption>
+            <label for="send-caption" class="label">Caption <span class="font-normal text-slate-400">(opsional)</span></label>
+            <input id="send-caption" type="text" name="caption" placeholder="Keterangan media..." class="input">
+          </div>
+          <div data-send-filename class="hidden">
+            <label for="send-filename" class="label">Nama File <span class="font-normal text-slate-400">(opsional)</span></label>
+            <input id="send-filename" type="text" name="filename" placeholder="laporan.pdf" class="input font-mono">
+          </div>
+        </div>
+        <label data-send-ptt class="hidden inline-flex items-center gap-2 text-sm">
+          <input type="checkbox" name="ptt" class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+          <span>Kirim sebagai Voice Note (PTT)</span>
+        </label>
+      </div>
+
+      <!-- Location fields -->
+      <div data-send-panel="location" class="hidden grid gap-4 sm:grid-cols-2">
+        <div>
+          <label for="send-lat" class="label">Latitude</label>
+          <input id="send-lat" type="number" step="any" name="latitude" placeholder="-6.200000" class="input font-mono">
+        </div>
+        <div>
+          <label for="send-lng" class="label">Longitude</label>
+          <input id="send-lng" type="number" step="any" name="longitude" placeholder="106.816666" class="input font-mono">
+        </div>
+        <div>
+          <label for="send-loc-name" class="label">Nama Tempat <span class="font-normal text-slate-400">(opsional)</span></label>
+          <input id="send-loc-name" type="text" name="location_name" placeholder="Monas Jakarta" class="input">
+        </div>
+        <div>
+          <label for="send-loc-addr" class="label">Alamat <span class="font-normal text-slate-400">(opsional)</span></label>
+          <input id="send-loc-addr" type="text" name="location_address" placeholder="Jakarta Pusat" class="input">
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+          <input type="checkbox" name="retry" class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+          <span>Masukkan antrian retry jika gagal kirim</span>
+        </label>
+        <button type="submit" class="btn btn-primary">Kirim Pesan</button>
+      </div>
+    </form>
+
+    <div id="send-result" class="mt-4"></div>
+  </div>
+</div>
+
+<!-- Utility Panel: Cek Nomor WA & Daftar Grup -->
+<div class="mt-6 grid gap-6 lg:grid-cols-2">
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="text-base font-semibold">Cek Nomor WhatsApp Aktif</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Periksa hingga 50 nomor sekaligus (pisahkan baris atau koma).</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <form hx-post="/admin/sessions/{{.Info.ID}}/check-numbers"
+            hx-target="#check-numbers-result"
+            hx-swap="innerHTML"
+            hx-disabled-elt="find button"
+            class="space-y-3">
+        <textarea name="phones" rows="3" required placeholder="6281234567890&#10;6289876543210" class="input font-mono text-xs"></textarea>
+        <button type="submit" class="btn btn-secondary btn-sm">Cek Nomor</button>
+      </form>
+      <div id="check-numbers-result" class="mt-4"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="text-base font-semibold">Daftar Grup WhatsApp</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Ambil JID grup (<code class="font-mono">@g.us</code>) tanpa menebak manual.</p>
+      </div>
+      <button type="button"
+              hx-get="/admin/sessions/{{.Info.ID}}/groups-partial"
+              hx-target="#groups-list-box"
+              hx-swap="innerHTML"
+              class="btn btn-secondary btn-sm">Muat Grup</button>
+    </div>
+    <div class="card-body">
+      <div id="groups-list-box" class="text-sm text-slate-500 dark:text-slate-400">
+        Klik <strong>Muat Grup</strong> untuk mengambil daftar grup yang diikuti session ini.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Log Pesan Session -->
+<div class="card mt-6">
+  <div class="card-head">
+    <h2 class="text-base font-semibold">Log Pesan Session</h2>
+    <a href="/admin/messages?session_id={{.Info.ID}}" class="text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400">Buka filter lengkap →</a>
+  </div>
+  <div class="p-0"
+       hx-get="/admin/partials/messages?session_id={{.Info.ID}}&compact=1"
+       hx-trigger="load, every 5s"
+       hx-swap="innerHTML">
+    <div class="p-5 text-sm text-slate-500">Memuat log pesan...</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const typeInput = document.getElementById("send-type-input");
+  const tabs = document.querySelectorAll("[data-send-tab]");
+  const textPanel = document.querySelector('[data-send-panel="text"]');
+  const mediaPanel = document.querySelector('[data-send-panel="media"]');
+  const locPanel = document.querySelector('[data-send-panel="location"]');
+  const captionBox = document.querySelector("[data-send-caption]");
+  const filenameBox = document.querySelector("[data-send-filename]");
+  const pttBox = document.querySelector("[data-send-ptt]");
+
+  function selectTab(t) {
+    typeInput.value = t;
+    tabs.forEach((b) => {
+      const active = b.dataset.sendTab === t;
+      b.className = active ? "btn btn-sm btn-primary" : "btn btn-sm btn-secondary";
+    });
+    textPanel.classList.toggle("hidden", t !== "text");
+    mediaPanel.classList.toggle("hidden", !["image", "document", "video", "audio"].includes(t));
+    locPanel.classList.toggle("hidden", t !== "location");
+    captionBox.classList.toggle("hidden", t === "audio");
+    filenameBox.classList.toggle("hidden", t !== "document");
+    pttBox.classList.toggle("hidden", t !== "audio");
+  }
+  tabs.forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.sendTab)));
+})();
+</script>
+{{template "layout_foot" .}}
 {{end}}

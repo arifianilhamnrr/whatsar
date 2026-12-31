@@ -24,13 +24,13 @@ Dibangun di atas [whatsmeow](https://github.com/tulir/whatsmeow) — protokol Wh
 
 ## Fitur
 
-- **REST API** — kirim pesan, kelola session, webhook, health check
-- **Admin UI** — dashboard, pairing via nomor atau QR di halaman terpisah, modal konfirmasi, log pesan, pengaturan API key (HTMX + Pico.css)
-- **Custom device** — preset Safari/Mac, Chrome/Linux, Chrome/Windows, Firefox, atau Edge dengan versi OS custom
-- **Pesan** — teks, gambar (URL/base64), dokumen/PDF, reply/quote, grup (`@g.us`)
-- **Retry queue** — pesan gagal masuk antrian SQLite dengan backoff eksponensial
-- **Webhook** — forward pesan masuk ke URL project kamu (+ HMAC signature)
-- **Auto-reconnect** — session restore dari SQLite setelah restart
+- **REST API Lengkap** — kirim pesan & media, lifecycle session (`reconnect`/`disconnect`/`logout`), cek nomor WA aktif, daftar grup, manajemen queue & webhook CRUD
+- **Admin UI Modern** — dashboard responsif (Tailwind CSS embedded + HTMX, Light & Dark mode), pairing nomor/QR auto-redirect, form kirim tes multi-tipe (upload file & URL), utility cek nomor & grup, log pesan dengan filter + pagination, manajemen webhook & antrian retry, dan Multi-API-Key
+- **Custom Device** — preset Safari/Mac, Chrome/Linux, Chrome/Windows, Firefox, atau Edge dengan versi OS custom
+- **Pesan & Media** — teks, gambar, dokumen/PDF, video, audio/voice note (`ptt`), lokasi, reply/quote, grup (`@g.us`), serta penyimpanan media masuk lokal (`data/media/`) dengan retensi otomatis
+- **Retry Queue** — pesan gagal masuk antrian SQLite (UTC) dengan backoff eksponensial & kontrol retry manual
+- **Webhook Multi-Event** — forward `message.in`, `message.status`, `session.connected`, `session.disconnected` (+ HMAC signature & Test Ping)
+- **Keamanan & Operasional** — Multi-API-Key hash SHA-256, rate limit API & login admin, proteksi CSRF, proteksi SSRF configurable, sesi admin multi-perangkat dengan cookie `Secure`
 
 ---
 
@@ -50,7 +50,7 @@ go build -o whatsar.exe ./cmd/server
 
 | URL | Fungsi |
 |-----|--------|
-| http://127.0.0.1:8080/admin | Admin UI (login pakai password admin) |
+| http://127.0.0.1:8080/admin | Admin UI (`/` otomatis redirect ke `/admin`) |
 | http://127.0.0.1:8080/admin/docs | Dokumentasi API lengkap |
 | http://127.0.0.1:8080/health | Health check (tanpa API key) |
 
@@ -95,10 +95,15 @@ Setiap tag `v*` otomatis menjalankan test, membuat package Linux amd64, Armbian 
 | `WHATSAR_HOST` | `127.0.0.1` | Bind address |
 | `WHATSAR_PORT` | `8080` | Port HTTP |
 | `WHATSAR_DB_PATH` | `./data/whatsar.db` | Path SQLite |
-| `WHATSAR_API_KEY` | — | API key awal (bisa diganti dari Admin → Pengaturan) |
+| `WHATSAR_API_KEY` | — | API key awal (kelola banyak key di Admin → Pengaturan) |
 | `WHATSAR_ADMIN_PASSWORD` | — | Password login admin UI |
 | `WHATSAR_MAX_SESSIONS` | `5` | Batas session (`0` = tanpa batas) |
-| `WHATSAR_PUBLIC_URL` | — | URL publik untuk contoh di docs (opsional) |
+| `WHATSAR_RATE_LIMIT` | `60` | Rate limit API per menit per API key |
+| `WHATSAR_LOGIN_RATE_LIMIT` | `10` | Rate limit percobaan login admin per menit per IP |
+| `WHATSAR_ALLOW_PRIVATE_URLS` | `false` | Set `true` jika webhook/media mengarah ke localhost/LAN |
+| `WHATSAR_MEDIA_MAX_MB` | `25` | Batas ukuran download media masuk (MB) |
+| `WHATSAR_MEDIA_RETENTION_DAYS` | `30` | Auto-hapus media masuk lebih lama dari N hari (`0` = permanen) |
+| `WHATSAR_PUBLIC_URL` | — | URL publik untuk contoh di docs & `media_url` webhook (opsional) |
 | `WHATSAR_LOG_LEVEL` | `info` | Level log |
 
 ---
@@ -119,11 +124,18 @@ Semua endpoint `/api/v1/*` membutuhkan header `X-API-Key`. Endpoint `/health` da
 | `POST` | `/api/v1/sessions` | Buat session baru |
 | `GET` | `/api/v1/sessions` | List session |
 | `GET` | `/api/v1/sessions/{id}/status` | Cek koneksi sebelum kirim |
+| `POST` | `/api/v1/sessions/{id}/reconnect` | Reconnect session tanpa hapus riwayat |
+| `POST` | `/api/v1/sessions/{id}/disconnect` | Putus koneksi sementara (`stopped`) |
+| `POST` | `/api/v1/sessions/{id}/logout` | Logout WA tanpa hapus log pesan |
+| `POST` | `/api/v1/sessions/{id}/check-numbers` | Cek nomor WA aktif (maks 50) |
+| `GET` | `/api/v1/sessions/{id}/groups` | Ambil daftar grup & JID `@g.us` |
 | `GET` | `/api/v1/sessions/{id}/pair/qr` | Aktifkan pairing QR dan ambil QR (base64) |
 | `POST` | `/api/v1/sessions/{id}/pair/phone` | Buat pairing code dari nomor WhatsApp |
-| `POST` | `/api/v1/messages/send` | Kirim teks, gambar, atau dokumen |
-| `GET` | `/api/v1/messages` | Log pesan per session |
-| `POST` | `/api/v1/webhooks` | Daftarkan webhook pesan masuk |
+| `POST` | `/api/v1/messages/send` | Kirim teks, gambar, dokumen, video, audio, atau lokasi |
+| `GET` | `/api/v1/messages` | Log pesan (filter session, arah, tipe, status, pencarian) |
+| `GET` | `/api/v1/media/{id}` | Download media masuk tersimpan |
+| `GET` | `/api/v1/queue` | Lihat/retry/hapus antrian pesan gagal |
+| `GET/POST/PATCH/DELETE` | `/api/v1/webhooks` | Kelola webhook + `POST /{id}/test` |
 
 Endpoint QR lama `/api/v1/sessions/{id}/qr` tetap tersedia sebagai alias kompatibilitas.
 

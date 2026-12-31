@@ -1,546 +1,221 @@
 {{define "docs"}}
 {{template "layout_head" .}}
-{{template "docs_page" .}}
-{{template "layout_foot" .}}
-{{end}}
+<div class="mb-6">
+  <h1 class="text-2xl font-bold tracking-tight">Dokumentasi API</h1>
+  <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Referensi lengkap endpoint REST Whatsar — klik endpoint untuk membuka contoh request & response.</p>
+</div>
 
-{{define "docs_page"}}
-<header>
-  <h1>Dokumentasi API</h1>
-  <p>Panduan integrasi Whatsar ke project kamu — klik endpoint untuk membuka contoh request dan response.</p>
-</header>
+<div class="alert alert-info mb-5 flex flex-wrap items-center justify-between gap-2">
+  <span>Base URL aktif: <code class="font-mono font-semibold">{{.BaseURL}}</code>{{if .PublicURLOverride}} (dari <code class="font-mono">WHATSAR_PUBLIC_URL</code>){{end}}</span>
+  <span class="text-xs">Rate limit: <strong>{{.RateLimit}} req/menit</strong> per API key</span>
+</div>
 
-<nav class="docs-nav">
-  <a href="#mulai">Mulai Cepat</a>
-  <a href="#auth">Autentikasi</a>
-  <a href="#format">Format Response</a>
-  <a href="#session">Session</a>
-  <a href="#kirim">Kirim Pesan</a>
-  <a href="#media">Media &amp; File</a>
-  <a href="#webhook">Webhook</a>
-  <a href="#contoh">Contoh Kode</a>
-  <a href="#tips">Tips</a>
+<nav class="mb-6 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs font-medium dark:border-slate-800 dark:bg-slate-900">
+  <a href="#auth" class="btn btn-ghost btn-sm">Autentikasi</a>
+  <a href="#sessions" class="btn btn-ghost btn-sm">Session &amp; Lifecycle</a>
+  <a href="#utility" class="btn btn-ghost btn-sm">Utility WA</a>
+  <a href="#messages" class="btn btn-ghost btn-sm">Kirim Pesan &amp; Media</a>
+  <a href="#media" class="btn btn-ghost btn-sm">Download Media Masuk</a>
+  <a href="#queue" class="btn btn-ghost btn-sm">Antrian Retry</a>
+  <a href="#webhooks" class="btn btn-ghost btn-sm">Webhook</a>
+  <a href="#examples" class="btn btn-ghost btn-sm">Contoh Kode</a>
 </nav>
 
-<!-- Mulai Cepat -->
-<section class="docs-section" id="mulai">
-  <h2>Mulai Cepat — Notif WhatsApp</h2>
-  <p>Alur paling umum buat project notifikasi (Laravel, Node, Python, dll.):</p>
-  <ol class="steps">
-    <li><strong>Pairing session</strong> — buat session di <a href="/admin/sessions/new">Admin UI</a>, lalu gunakan nomor telepon atau scan QR.</li>
-    <li><strong>Ambil <code>session_id</code></strong> — dari dashboard atau <code>GET /api/v1/sessions</code>.</li>
-    <li><strong>Simpan API key</strong> — set <code>WHATSAR_API_KEY</code> di <code>.env</code> server Whatsar.</li>
-    <li><strong>Kirim notif</strong> — <code>POST /api/v1/messages/send</code> dari backend project kamu.</li>
-    <li><strong>(Opsional) Webhook</strong> — daftarkan URL project kamu buat terima pesan masuk / balasan user.</li>
-  </ol>
-  <div class="tip" style="margin-top:1rem;">
-    Base URL: <code>{{.BaseURL}}</code>
-    {{if .PublicURLOverride}}
-    — dari <code>WHATSAR_PUBLIC_URL</code> di <code>.env</code>.
-    {{else}}
-    — otomatis dari domain yang kamu pakai buka halaman ini (mis. <code>https://whatsar.dev</code> saat deploy).
-    {{end}}
-  </div>
-</section>
+<div class="space-y-8">
+  <!-- Auth -->
+  <section id="auth" class="space-y-3">
+    <h2 class="text-lg font-bold">1. Autentikasi &amp; Format Response</h2>
+    <p class="text-sm text-slate-600 dark:text-slate-400">Semua endpoint <code class="font-mono">/api/v1/*</code> memerlukan header <code class="font-mono">X-API-Key</code> (kelola banyak key per project di <a href="/admin/settings" class="text-emerald-600 underline dark:text-emerald-400">Pengaturan</a>). Endpoint <code class="font-mono">GET /health</code> tidak memerlukan API key.</p>
+    <div class="code-block"><pre>X-API-Key: wsk_your_api_key_here</pre></div>
+  </section>
 
-<!-- Auth -->
-<section class="docs-section" id="auth">
-  <h2>Autentikasi</h2>
-  <p>Semua endpoint <code>/api/v1/*</code> butuh API key. Kirim lewat header (disarankan):</p>
-  <pre style="background:#1e293b;color:#e2e8f0;padding:.75rem 1rem;border-radius:6px;font-size:.82rem;">X-API-Key: your-api-key-here</pre>
-  <p>API key bisa di-<strong>generate atau diubah</strong> dari <a href="/admin/settings">Pengaturan</a> — tersimpan di database, tidak perlu edit <code>.env</code> manual.</p>
-  <p>Alternatif via query string: <code>?api_key=your-api-key-here</code> (kurang aman, hindari di production).</p>
-  <p>Endpoint <code>/health</code> <strong>tidak</strong> butuh API key — cocok buat monitoring uptime.</p>
-</section>
+  <!-- Sessions & Lifecycle -->
+  <section id="sessions" class="space-y-3">
+    <h2 class="text-lg font-bold">2. Session &amp; Kontrol Lifecycle</h2>
 
-<!-- Format -->
-<section class="docs-section" id="format">
-  <h2>Format Response</h2>
-  <p>Semua response API berbentuk JSON envelope:</p>
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method get">RESPONSE</span> <span>sukses &amp; error</span></div>
-    <div class="endpoint-body">
-<pre>{
-  "success": true,
-  "data": { ... },
-  "meta": { "request_id": "uuid" }
+    <details class="endpoint card" open>
+      <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+        <div class="flex items-center gap-2.5"><span class="method-pill method-post">POST</span><code class="font-mono text-xs">/api/v1/sessions</code><span class="text-xs text-slate-500">Buat session baru</span></div>
+        <span class="endpoint-chevron text-slate-400 transition-transform">▾</span>
+      </summary>
+      <div class="border-t border-slate-200 p-4 text-sm dark:border-slate-800 space-y-2">
+        <div class="code-block"><pre>curl -X POST {{.BaseURL}}/api/v1/sessions \
+  -H "X-API-Key: YOUR_KEY" -H "Content-Type: application/json" \
+  -d '{"name":"notif-toko","device_preset":"safari-mac","device_version":"26.5"}'</pre></div>
+      </div>
+    </details>
+
+    <details class="endpoint card">
+      <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+        <div class="flex items-center gap-2.5"><span class="method-pill method-get">GET</span><code class="font-mono text-xs">/api/v1/sessions/{id}/pair/qr</code> &amp; <span class="method-pill method-post">POST</span><code class="font-mono text-xs">/pair/phone</code></div>
+        <span class="endpoint-chevron text-slate-400 transition-transform">▾</span>
+      </summary>
+      <div class="border-t border-slate-200 p-4 text-sm dark:border-slate-800 space-y-2">
+        <div class="code-block"><pre>curl -X POST {{.BaseURL}}/api/v1/sessions/SESSION_ID/pair/phone \
+  -H "X-API-Key: YOUR_KEY" -H "Content-Type: application/json" \
+  -d '{"phone":"6281234567890"}'</pre></div>
+      </div>
+    </details>
+
+    <details class="endpoint card">
+      <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+        <div class="flex items-center gap-2.5"><span class="method-pill method-post">POST</span><code class="font-mono text-xs">/api/v1/sessions/{id}/reconnect | disconnect | logout</code></div>
+        <span class="endpoint-chevron text-slate-400 transition-transform">▾</span>
+      </summary>
+      <div class="border-t border-slate-200 p-4 text-sm dark:border-slate-800 space-y-2">
+        <ul class="list-disc pl-5 text-xs text-slate-600 dark:text-slate-400 space-y-1">
+          <li><code class="font-mono">/reconnect</code> — Muat ulang &amp; sambungkan kembali session tanpa menghapus log pesan.</li>
+          <li><code class="font-mono">/disconnect</code> — Putuskan koneksi sementara (status <code class="font-mono">stopped</code>, tetap offline saat restart sampai di-reconnect).</li>
+          <li><code class="font-mono">/logout</code> — Logout perangkat WA &amp; bersihkan kredensial, tetapi tetap simpan record session dan riwayat pesan.</li>
+        </ul>
+        <div class="code-block"><pre>curl -X POST {{.BaseURL}}/api/v1/sessions/SESSION_ID/reconnect -H "X-API-Key: YOUR_KEY"</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- WA Utility -->
+  <section id="utility" class="space-y-3">
+    <h2 class="text-lg font-bold">3. Utility WhatsApp</h2>
+
+    <details class="endpoint card">
+      <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+        <div class="flex items-center gap-2.5"><span class="method-pill method-post">POST</span><code class="font-mono text-xs">/api/v1/sessions/{id}/check-numbers</code><span class="text-xs text-slate-500">Cek nomor WA aktif (maks 50)</span></div>
+        <span class="endpoint-chevron text-slate-400 transition-transform">▾</span>
+      </summary>
+      <div class="border-t border-slate-200 p-4 text-sm dark:border-slate-800">
+        <div class="code-block"><pre>curl -X POST {{.BaseURL}}/api/v1/sessions/SESSION_ID/check-numbers \
+  -H "X-API-Key: YOUR_KEY" -H "Content-Type: application/json" \
+  -d '{"phones":["6281234567890","6289876543210"]}'</pre></div>
+      </div>
+    </details>
+
+    <details class="endpoint card">
+      <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+        <div class="flex items-center gap-2.5"><span class="method-pill method-get">GET</span><code class="font-mono text-xs">/api/v1/sessions/{id}/groups</code><span class="text-xs text-slate-500">Ambil daftar grup &amp; JID @g.us</span></div>
+        <span class="endpoint-chevron text-slate-400 transition-transform">▾</span>
+      </summary>
+      <div class="border-t border-slate-200 p-4 text-sm dark:border-slate-800">
+        <div class="code-block"><pre>curl {{.BaseURL}}/api/v1/sessions/SESSION_ID/groups -H "X-API-Key: YOUR_KEY"</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- Messages & Media -->
+  <section id="messages" class="space-y-3">
+    <h2 class="text-lg font-bold">4. Kirim Pesan (Teks, Gambar, Dokumen, Video, Audio, Lokasi)</h2>
+    <details class="endpoint card">
+      <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+        <div class="flex items-center gap-2.5"><span class="method-pill method-post">POST</span><code class="font-mono text-xs">/api/v1/messages/send</code><span class="text-xs text-slate-500">Mendukung reply_to &amp; retry:true</span></div>
+        <span class="endpoint-chevron text-slate-400 transition-transform">▾</span>
+      </summary>
+      <div class="border-t border-slate-200 p-4 text-sm dark:border-slate-800 space-y-3">
+        <div class="code-block"><pre>// Teks / Gambar / Dokumen / Video / Audio / Lokasi
+{
+  "session_id": "UUID",
+  "to": "6281234567890",
+  "type": "video",
+  "video_url": "https://example.com/demo.mp4",
+  "caption": "Video produk",
+  "retry": true
 }
 
+// Audio / Voice Note (ptt: true)
 {
-  "success": false,
-  "error": { "code": "SEND_FAILED", "message": "..." },
-  "meta": { "request_id": "uuid" }
-}</pre>
-    </div>
-  </div>
-  <p>Rate limit: <strong>60 request/menit</strong> per API key.</p>
-</section>
-
-<!-- Health -->
-<section class="docs-section" id="session">
-  <h2>Session</h2>
-  <p>Satu session = satu nomor WhatsApp yang ter-pair. Status penting sebelum kirim pesan:</p>
-  <table class="docs-table">
-    <thead><tr><th>Status</th><th>Arti</th></tr></thead>
-    <tbody>
-      <tr><td><code>connected</code></td><td>Siap kirim pesan ✅</td></tr>
-      <tr><td><code>qr_ready</code></td><td>Menunggu scan QR</td></tr>
-      <tr><td><code>pair_code_ready</code></td><td>Menunggu pairing code dimasukkan di WhatsApp</td></tr>
-      <tr><td><code>connecting</code></td><td>Sedang menghubungkan</td></tr>
-      <tr><td><code>failed</code></td><td>Gagal — buat session baru</td></tr>
-    </tbody>
-  </table>
-
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method get">GET</span> <span class="endpoint-path">/health</span></div>
-    <div class="endpoint-body">
-      <p>Cek server hidup. Tanpa API key.</p>
-<pre>{
-  "success": true,
-  "data": {
-    "status": "ok",
-    "uptime_seconds": 3600,
-    "sessions_total": 1,
-    "sessions_connected": 1,
-    "queue_pending": 0
-  }
-}</pre>
-      <p><code>queue_pending</code> = jumlah pesan di antrian retry (lihat <code>retry: true</code>).</p>
-    </div>
-  </div>
-
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method post">POST</span> <span class="endpoint-path">/api/v1/sessions</span></div>
-    <div class="endpoint-body">
-      <p>Buat session baru untuk pairing menggunakan nomor telepon atau QR.</p>
-<pre>curl -X POST {{.BaseURL}}/api/v1/sessions \
-  -H "X-API-Key: YOUR_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "notif-toko",
-    "device_preset": "safari-mac",
-    "device_version": "26.5"
-  }'</pre>
-      <p><code>device_preset</code>: <code>chrome-linux</code> (default), <code>safari-mac</code>, <code>chrome-windows</code>, <code>firefox-linux</code>, <code>firefox-windows</code>, atau <code>edge-windows</code>. Profil berlaku untuk pairing QR dan nomor.</p>
-    </div>
-  </div>
-
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method post">POST</span> <span class="endpoint-path">/api/v1/sessions/{id}/pair/phone</span></div>
-    <div class="endpoint-body">
-      <p>Buat pairing code dari nomor WhatsApp format internasional. Setelah mendapat kode, buka WhatsApp → Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon.</p>
-<pre>curl -X POST {{.BaseURL}}/api/v1/sessions/SESSION_ID/pair/phone \
-  -H "X-API-Key: YOUR_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"phone": "628123456789"}'
-
-{
-  "success": true,
-  "data": {
-    "code": "ABCD-EFGH",
-    "status": "pair_code_ready"
-  }
-}</pre>
-      <p><small>Kode bersifat sementara dan tidak disimpan ke database.</small></p>
-    </div>
-  </div>
-
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method get">GET</span> <span class="endpoint-path">/api/v1/sessions</span></div>
-    <div class="endpoint-body">List semua session + status <code>connected</code>.</div>
-  </div>
-
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method get">GET</span> <span class="endpoint-path">/api/v1/sessions/{id}</span></div>
-    <div class="endpoint-body">Detail satu session.</div>
-  </div>
-
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method get">GET</span> <span class="endpoint-path">/api/v1/sessions/{id}/status</span></div>
-    <div class="endpoint-body">
-      <p>Cek cepat sebelum kirim notif.</p>
-<pre>{
-  "success": true,
-  "data": {
-    "id": "uuid",
-    "status": "connected",
-    "connected": true,
-    "phone": "6281234567890"
-  }
-}</pre>
-    </div>
-  </div>
-
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method get">GET</span> <span class="endpoint-path">/api/v1/sessions/{id}/pair/qr</span></div>
-    <div class="endpoint-body">
-      <p>Ambil QR code (JSON). Field <code>image_base64</code> = PNG siap tampil.</p>
-<pre>{
-  "success": true,
-  "data": {
-    "code": "2@...",
-    "image_base64": "iVBOR...",
-    "status": "qr_ready"
-  }
-}</pre>
-    </div>
-  </div>
-
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method delete">DELETE</span> <span class="endpoint-path">/api/v1/sessions/{id}</span></div>
-    <div class="endpoint-body">Hapus session + logout device.</div>
-  </div>
-</section>
-
-<!-- Kirim Pesan -->
-<section class="docs-section" id="kirim">
-  <h2>Kirim Pesan — Inti Notifikasi</h2>
-  <p>Ini endpoint utama buat kirim notif order, OTP, reminder, dll.</p>
-
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method post">POST</span> <span class="endpoint-path">/api/v1/messages/send</span></div>
-    <div class="endpoint-body">
-      <table class="docs-table">
-        <thead><tr><th>Field</th><th>Wajib</th><th>Keterangan</th></tr></thead>
-        <tbody>
-          <tr><td><code>session_id</code></td><td>✅</td><td>UUID session yang <code>connected</code></td></tr>
-          <tr><td><code>to</code></td><td>✅</td><td>Nomor <code>628...</code>, JID grup <code>120363...@g.us</code>, atau JID lengkap</td></tr>
-          <tr><td><code>type</code></td><td>—</td><td><code>text</code> (default), <code>image</code>, atau <code>document</code></td></tr>
-          <tr><td><code>text</code></td><td>✅*</td><td>Isi pesan teks (*wajib untuk <code>type: text</code>)</td></tr>
-          <tr><td><code>image_url</code></td><td>—</td><td>URL gambar (<code>type: image</code>)</td></tr>
-          <tr><td><code>image_base64</code></td><td>—</td><td>Gambar base64 (alternatif <code>image_url</code>)</td></tr>
-          <tr><td><code>document_url</code></td><td>—</td><td>URL file (<code>type: document</code>)</td></tr>
-          <tr><td><code>document_base64</code></td><td>—</td><td>File base64 (alternatif <code>document_url</code>)</td></tr>
-          <tr><td><code>filename</code></td><td>—</td><td>Nama file saat diterima (mis. <code>laporan.pdf</code>)</td></tr>
-          <tr><td><code>mimetype</code></td><td>—</td><td>MIME type (mis. <code>application/pdf</code>) — opsional, auto-detect</td></tr>
-          <tr><td><code>caption</code></td><td>—</td><td>Caption gambar atau dokumen</td></tr>
-          <tr><td><code>reply_to</code></td><td>—</td><td>ID pesan WA untuk reply/quote</td></tr>
-          <tr><td><code>quoted_text</code></td><td>—</td><td>Teks yang di-quote (opsional)</td></tr>
-          <tr><td><code>retry</code></td><td>—</td><td><code>true</code> = masuk antrian retry kalau gagal kirim (backoff eksponensial, max 5x)</td></tr>
-        </tbody>
-      </table>
-<pre>curl -X POST {{.BaseURL}}/api/v1/messages/send \
-  -H "X-API-Key: YOUR_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "session_id": "abd4a712-8333-4a92-8eb1-bd922e72e47a",
-    "to": "6289876543210",
-    "text": "Halo! Pesanan #1234 sudah dikirim 🚀"
-  }'</pre>
-<pre>// Response sukses
-{ "success": true, "data": { "message_id": "3EB0...", "status": "sent" } }
-
-// Gagal kirim + retry:true → HTTP 202
-{ "success": true, "data": { "status": "queued", "queued": true, "queue_id": "uuid" } }</pre>
-    </div>
-  </div>
-
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method get">GET</span> <span class="endpoint-path">/api/v1/messages?session_id={id}&amp;limit=50&amp;offset=0</span></div>
-    <div class="endpoint-body">Log pesan masuk/keluar per session.</div>
-  </div>
-</section>
-
-<!-- Media & File -->
-<section class="docs-section" id="media">
-  <h2>Media &amp; File</h2>
-  <p>Tiga tipe pesan yang didukung saat ini:</p>
-  <table class="docs-table">
-    <thead><tr><th><code>type</code></th><th>Kegunaan</th><th>Field utama</th></tr></thead>
-    <tbody>
-      <tr><td><code>text</code></td><td>Notif teks biasa</td><td><code>text</code></td></tr>
-      <tr><td><code>image</code></td><td>Foto dengan preview di chat</td><td><code>image_url</code> atau <code>image_base64</code></td></tr>
-      <tr><td><code>document</code></td><td>File lampiran (PDF, Word, Excel, ZIP, dll.)</td><td><code>document_url</code> atau <code>document_base64</code></td></tr>
-    </tbody>
-  </table>
-  <div class="tip" style="margin-top:1rem;">
-    <strong>Gambar vs dokumen:</strong> kirim <code>.jpg</code> pakai <code>type: image</code> supaya tampil preview.
-    Pakai <code>type: document</code> kalau mau user download sebagai file.
-  </div>
-
-  <h3>Kirim gambar (URL)</h3>
-  <div class="endpoint">
-    <div class="endpoint-body">
-<pre>curl -X POST {{.BaseURL}}/api/v1/messages/send \
-  -H "X-API-Key: YOUR_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "session_id": "abd4a712-8333-4a92-8eb1-bd922e72e47a",
-    "to": "6289876543210",
-    "type": "image",
-    "image_url": "https://example.com/banner.jpg",
-    "caption": "Promo minggu ini!"
-  }'</pre>
-    </div>
-  </div>
-
-  <h3>Kirim dokumen / PDF</h3>
-  <div class="endpoint">
-    <div class="endpoint-body">
-<pre>curl -X POST {{.BaseURL}}/api/v1/messages/send \
-  -H "X-API-Key: YOUR_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "session_id": "abd4a712-8333-4a92-8eb1-bd922e72e47a",
-    "to": "6289876543210",
-    "type": "document",
-    "document_url": "https://example.com/laporan.pdf",
-    "filename": "laporan-juni.pdf",
-    "mimetype": "application/pdf",
-    "caption": "Laporan bulan ini"
-  }'</pre>
-      <p>Untuk file lokal, encode ke base64 lalu kirim lewat <code>document_base64</code> + <code>filename</code>.</p>
-      <p>Di Windows, bisa pakai script bantu:</p>
-<pre>.\scripts\send-document.ps1 -To 6289876543210 -File "C:\path\file.pdf"</pre>
-    </div>
-  </div>
-
-  <h3>Reply / quote pesan</h3>
-  <div class="endpoint">
-    <div class="endpoint-body">
-<pre>{
-  "session_id": "abd4a712-8333-4a92-8eb1-bd922e72e47a",
-  "to": "6289876543210",
-  "text": "Siap kak, sudah diproses",
-  "reply_to": "3EB0ABCDEF123456",
-  "quoted_text": "Kak pesanan saya sudah sampai?"
-}</pre>
-    </div>
-  </div>
-
-  <h3>Kirim ke grup</h3>
-  <div class="endpoint">
-    <div class="endpoint-body">
-<pre>{
-  "session_id": "abd4a712-8333-4a92-8eb1-bd922e72e47a",
-  "to": "120363123456789012@g.us",
-  "text": "Reminder meeting jam 10"
-}</pre>
-      <p><code>to</code> bisa JID grup (<code>...@g.us</code>) atau nomor personal <code>628...</code>.</p>
-    </div>
-  </div>
-
-  <h3>Batas ukuran</h3>
-  <table class="docs-table">
-    <thead><tr><th>Tipe</th><th>Limit API</th><th>Catatan</th></tr></thead>
-    <tbody>
-      <tr><td>Gambar</td><td>16 MB</td><td>URL atau base64</td></tr>
-      <tr><td>Dokumen</td><td>64 MB</td><td>PDF, DOCX, XLSX, ZIP, dll.</td></tr>
-      <tr><td>Video / audio</td><td>—</td><td>Belum didukung (coming soon)</td></tr>
-    </tbody>
-  </table>
-</section>
-
-<!-- Webhook -->
-<section class="docs-section" id="webhook">
-  <h2>Webhook — Terima Pesan Masuk</h2>
-  <p>Kalau user balas notif kamu, Whatsar akan POST ke URL project kamu.</p>
-
-  <div class="endpoint">
-    <div class="endpoint-head"><span class="method post">POST</span> <span class="endpoint-path">/api/v1/webhooks</span></div>
-    <div class="endpoint-body">
-<pre>curl -X POST {{.BaseURL}}/api/v1/webhooks \
-  -H "X-API-Key: YOUR_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "url": "https://project-kamu.com/api/wa-webhook",
-    "session_id": "abd4a712-8333-4a92-8eb1-bd922e72e47a",
-    "events": ["message.in"],
-    "secret": "webhook-secret-random"
-  }'</pre>
-      <p><code>session_id</code> kosong = webhook global (semua session).</p>
-    </div>
-  </div>
-
-  <h3>Payload yang dikirim ke URL kamu</h3>
-  <div class="endpoint">
-    <div class="endpoint-body">
-<pre>POST https://project-kamu.com/api/wa-webhook
-Content-Type: application/json
-X-Whatsar-Signature: sha256=abc123...   // jika secret diisi
-User-Agent: Whatsar-Webhook/1.0
-
-{
-  "event": "message.in",
-  "session_id": "uuid",
-  "timestamp": "2026-06-16T10:00:00Z",
-  "data": {
-    "from": "6289876543210",
-    "chat": "6289876543210@s.whatsapp.net",
-    "body": "Oke kak, siap",
-    "message_id": "3EB0...",
-    "type": "text",
-    "is_group": false
-  }
-}</pre>
-    </div>
-  </div>
-
-  <h3>Verifikasi signature (PHP)</h3>
-  <div class="endpoint">
-    <div class="endpoint-body">
-<pre>$payload = file_get_contents('php://input');
-$secret  = 'webhook-secret-random';
-$sig     = $_SERVER['HTTP_X_WHATSAR_SIGNATURE'] ?? '';
-$expected = 'sha256=' . hash_hmac('sha256', $payload, $secret);
-
-if (!hash_equals($expected, $sig)) {
-    http_response_code(401);
-    exit('invalid signature');
+  "session_id": "UUID",
+  "to": "6281234567890",
+  "type": "audio",
+  "audio_url": "https://example.com/note.ogg",
+  "ptt": true
 }
 
-$data = json_decode($payload, true);
-// proses $data['data']['body'], $data['data']['from'], dll.</pre>
-    </div>
-  </div>
-</section>
-
-<!-- Contoh Kode -->
-<section class="docs-section" id="contoh">
-  <h2>Contoh Integrasi</h2>
-
-  <h3>PHP / Laravel</h3>
-  <div class="endpoint">
-    <div class="endpoint-body">
-<pre>// app/Services/WhatsAppNotif.php
-public function kirim(string $nomor, string $pesan): array
+// Lokasi
 {
-    $response = Http::withHeaders([
-        'X-API-Key' => config('services.whatsar.key'),
-    ])->post(config('services.whatsar.url') . '/api/v1/messages/send', [
+  "session_id": "UUID",
+  "to": "6281234567890",
+  "type": "location",
+  "latitude": -6.200000,
+  "longitude": 106.816666,
+  "location_name": "Monas Jakarta",
+  "location_address": "Jakarta Pusat"
+}</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- Media Download -->
+  <section id="media" class="space-y-3">
+    <h2 class="text-lg font-bold">5. Download Media Masuk</h2>
+    <details class="endpoint card">
+      <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+        <div class="flex items-center gap-2.5"><span class="method-pill method-get">GET</span><code class="font-mono text-xs">/api/v1/media/{id}</code><span class="text-xs text-slate-500">Download file media dari pesan masuk</span></div>
+        <span class="endpoint-chevron text-slate-400 transition-transform">▾</span>
+      </summary>
+      <div class="border-t border-slate-200 p-4 text-sm dark:border-slate-800 space-y-2">
+        <p class="text-xs text-slate-600 dark:text-slate-400">Saat pesan masuk berupa gambar/dokumen/video/audio, Whatsar menyimpannya ke <code class="font-mono">data/media/</code> dan menyertakan <code class="font-mono">media_id</code> serta <code class="font-mono">media_url</code> di payload webhook.</p>
+        <div class="code-block"><pre>curl -o file.jpg {{.BaseURL}}/api/v1/media/MEDIA_UUID -H "X-API-Key: YOUR_KEY"</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- Queue -->
+  <section id="queue" class="space-y-3">
+    <h2 class="text-lg font-bold">6. Manajemen Antrian Retry</h2>
+    <details class="endpoint card">
+      <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+        <div class="flex items-center gap-2.5"><span class="method-pill method-get">GET</span><code class="font-mono text-xs">/api/v1/queue</code> · <span class="method-pill method-post">POST</span><code class="font-mono text-xs">/{id}/retry</code> · <span class="method-pill method-delete">DEL</span><code class="font-mono text-xs">/{id}</code></div>
+        <span class="endpoint-chevron text-slate-400 transition-transform">▾</span>
+      </summary>
+      <div class="border-t border-slate-200 p-4 text-sm dark:border-slate-800">
+        <div class="code-block"><pre>curl "{{.BaseURL}}/api/v1/queue?status=pending" -H "X-API-Key: YOUR_KEY"
+curl -X POST {{.BaseURL}}/api/v1/queue/QUEUE_ID/retry -H "X-API-Key: YOUR_KEY"
+curl -X DELETE {{.BaseURL}}/api/v1/queue/QUEUE_ID -H "X-API-Key: YOUR_KEY"</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- Webhooks -->
+  <section id="webhooks" class="space-y-3">
+    <h2 class="text-lg font-bold">7. Webhook (CRUD &amp; Test Ping)</h2>
+    <details class="endpoint card">
+      <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+        <div class="flex items-center gap-2.5"><span class="method-pill method-get">GET</span><span class="method-pill method-post">POST</span><span class="method-pill method-patch">PATCH</span><span class="method-pill method-delete">DEL</span><code class="font-mono text-xs">/api/v1/webhooks</code></div>
+        <span class="endpoint-chevron text-slate-400 transition-transform">▾</span>
+      </summary>
+      <div class="border-t border-slate-200 p-4 text-sm dark:border-slate-800 space-y-2">
+        <p class="text-xs text-slate-600 dark:text-slate-400">Events didukung: <code class="font-mono">message.in</code>, <code class="font-mono">message.status</code>, <code class="font-mono">session.connected</code>, <code class="font-mono">session.disconnected</code>, <code class="font-mono">*</code>.</p>
+        <div class="code-block"><pre>curl -X POST {{.BaseURL}}/api/v1/webhooks \
+  -H "X-API-Key: YOUR_KEY" -H "Content-Type: application/json" \
+  -d '{"url":"https://app.example.com/wa-hook","events":["message.in","message.status"],"secret":"whsec_123"}'
+
+# Test ping sinkron
+curl -X POST {{.BaseURL}}/api/v1/webhooks/WEBHOOK_ID/test -H "X-API-Key: YOUR_KEY"</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- Examples -->
+  <section id="examples" class="space-y-3">
+    <h2 class="text-lg font-bold">8. Contoh Integrasi Cepat</h2>
+    <details class="endpoint card">
+      <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+        <span class="text-sm font-semibold">PHP / Laravel &amp; Verifikasi Signature Webhook</span>
+        <span class="endpoint-chevron text-slate-400 transition-transform">▾</span>
+      </summary>
+      <div class="border-t border-slate-200 p-4 dark:border-slate-800">
+        <div class="code-block"><pre>$response = Http::withHeaders(['X-API-Key' => config('services.whatsar.key')])
+    ->post('{{.BaseURL}}/api/v1/messages/send', [
         'session_id' => config('services.whatsar.session_id'),
-        'to'         => $nomor,
-        'text'       => $pesan,
+        'to' => '6281234567890',
+        'text' => 'Pesanan Anda sedang diproses!',
+        'retry' => true,
     ]);
 
-    return $response->json();
-}
-
-public function kirimDokumen(string $nomor, string $path, ?string $caption = null): array
-{
-    $response = Http::withHeaders([
-        'X-API-Key' => config('services.whatsar.key'),
-    ])->timeout(120)->post(config('services.whatsar.url') . '/api/v1/messages/send', [
-        'session_id'      => config('services.whatsar.session_id'),
-        'to'              => $nomor,
-        'type'            => 'document',
-        'document_base64' => base64_encode(file_get_contents($path)),
-        'filename'        => basename($path),
-        'mimetype'        => mime_content_type($path),
-        'caption'         => $caption,
-    ]);
-
-    return $response->json();
-}
-
-// .env project kamu:
-// WHATSAR_URL={{.BaseURL}}
-// WHATSAR_KEY=your-api-key-dari-pengaturan
-// WHATSAR_SESSION_ID=uuid-dari-dashboard</pre>
-    </div>
-  </div>
-
-  <h3>Node.js</h3>
-  <div class="endpoint">
-    <div class="endpoint-body">
-<pre>import fs from 'node:fs';
-
-async function kirimNotif(to, text) {
-  const res = await fetch(`${process.env.WHATSAR_URL}/api/v1/messages/send`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-API-Key': process.env.WHATSAR_KEY,
-    },
-    body: JSON.stringify({
-      session_id: process.env.WHATSAR_SESSION_ID,
-      to,
-      text,
-    }),
-  });
-  return res.json();
-}
-
-async function kirimDokumen(to, filePath, caption = '') {
-  const data = fs.readFileSync(filePath);
-  const res = await fetch(`${process.env.WHATSAR_URL}/api/v1/messages/send`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-API-Key': process.env.WHATSAR_KEY,
-    },
-    body: JSON.stringify({
-      session_id: process.env.WHATSAR_SESSION_ID,
-      to,
-      type: 'document',
-      document_base64: data.toString('base64'),
-      filename: filePath.split(/[\\/]/).pop(),
-      caption,
-    }),
-    signal: AbortSignal.timeout(120_000),
-  });
-  return res.json();
-}</pre>
-    </div>
-  </div>
-
-  <h3>Python</h3>
-  <div class="endpoint">
-    <div class="endpoint-body">
-<pre>import os, base64, mimetypes, requests
-
-def kirim_notif(nomor: str, pesan: str):
-    r = requests.post(
-        f"{os.environ['WHATSAR_URL']}/api/v1/messages/send",
-        headers={"X-API-Key": os.environ["WHATSAR_KEY"]},
-        json={
-            "session_id": os.environ["WHATSAR_SESSION_ID"],
-            "to": nomor,
-            "text": pesan,
-        },
-        timeout=15,
-    )
-    r.raise_for_status()
-    return r.json()
-
-def kirim_dokumen(nomor: str, path: str, caption: str = ""):
-    mime, _ = mimetypes.guess_type(path)
-    with open(path, "rb") as f:
-        payload = {
-            "session_id": os.environ["WHATSAR_SESSION_ID"],
-            "to": nomor,
-            "type": "document",
-            "document_base64": base64.b64encode(f.read()).decode(),
-            "filename": os.path.basename(path),
-            "mimetype": mime or "application/octet-stream",
-            "caption": caption,
-        }
-    r = requests.post(
-        f"{os.environ['WHATSAR_URL']}/api/v1/messages/send",
-        headers={"X-API-Key": os.environ["WHATSAR_KEY"]},
-        json=payload,
-        timeout=120,
-    )
-    r.raise_for_status()
-    return r.json()</pre>
-    </div>
-  </div>
-</section>
-
-<!-- Tips -->
-<section class="docs-section" id="tips">
-  <h2>Tips Production</h2>
-  <ul>
-    <li><strong>Nomor format internasional</strong> — Indonesia: <code>62xxx</code> tanpa 0 di depan (bukan <code>08xxx</code>).</li>
-    <li><strong>Cek status dulu</strong> — panggil <code>/sessions/{id}/status</code> sebelum blast notif; handle kalau <code>connected: false</code>.</li>
-    <li><strong>Jangan hardcode API key</strong> — simpan di <code>.env</code> project, jangan commit ke git.</li>
-    <li><strong>Deploy via tunnel</strong> — Cloudflare Tunnel / reverse proxy supaya project cloud bisa akses Whatsar di VPS/STB.</li>
-    <li><strong>Anti-spam</strong> — rate limit 60 req/menit; untuk bulk notif, queue di sisi project kamu.</li>
-    <li><strong>File besar</strong> — set timeout HTTP client ≥ 120 detik; untuk dokumen lokal, pertimbangkan upload ke storage dulu lalu pakai <code>document_url</code>.</li>
-    <li><strong>Retry otomatis</strong> — tambah <code>"retry": true</code> di body; pantau <code>queue_pending</code> di <code>/health</code>.</li>
-    <li><strong>Session terputus?</strong> — cek dashboard; biasanya auto-reconnect. Kalau gagal, scan QR ulang.</li>
-  </ul>
-</section>
-
-<p style="margin-top:2rem;"><a href="/admin">← Kembali ke Dashboard</a></p>
+// Verifikasi Webhook HMAC
+$expected = 'sha256=' . hash_hmac('sha256', file_get_contents('php://input'), $secret);
+abort_unless(hash_equals($expected, request()->header('X-Whatsar-Signature', '')), 401);</pre></div>
+      </div>
+    </details>
+  </section>
+</div>
+{{template "layout_foot" .}}
 {{end}}

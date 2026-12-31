@@ -16,20 +16,29 @@ type Message struct {
 }
 
 type sendMessageReq struct {
-	SessionID      string `json:"session_id"`
-	To             string `json:"to"`
-	Text           string `json:"text"`
-	Type           string `json:"type"`
-	ImageURL       string `json:"image_url"`
-	ImageBase64    string `json:"image_base64"`
-	DocumentURL    string `json:"document_url"`
-	DocumentBase64 string `json:"document_base64"`
-	FileName       string `json:"filename"`
-	MimeType       string `json:"mimetype"`
-	Caption        string `json:"caption"`
-	ReplyTo        string `json:"reply_to"`
-	QuotedText     string `json:"quoted_text"`
-	Retry          bool   `json:"retry"`
+	SessionID       string   `json:"session_id"`
+	To              string   `json:"to"`
+	Text            string   `json:"text"`
+	Type            string   `json:"type"`
+	ImageURL        string   `json:"image_url"`
+	ImageBase64     string   `json:"image_base64"`
+	DocumentURL     string   `json:"document_url"`
+	DocumentBase64  string   `json:"document_base64"`
+	VideoURL        string   `json:"video_url"`
+	VideoBase64     string   `json:"video_base64"`
+	AudioURL        string   `json:"audio_url"`
+	AudioBase64     string   `json:"audio_base64"`
+	PTT             bool     `json:"ptt"`
+	Latitude        *float64 `json:"latitude"`
+	Longitude       *float64 `json:"longitude"`
+	LocationName    string   `json:"location_name"`
+	LocationAddress string   `json:"location_address"`
+	FileName        string   `json:"filename"`
+	MimeType        string   `json:"mimetype"`
+	Caption         string   `json:"caption"`
+	ReplyTo         string   `json:"reply_to"`
+	QuotedText      string   `json:"quoted_text"`
+	Retry           bool     `json:"retry"`
 }
 
 func (h *Message) Send(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +48,7 @@ func (h *Message) Send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := validateSessionSend(&req); err != nil {
+	if err := validateSessionSend(&req, h.Manager.AllowPrivateURLs()); err != nil {
 		httputil.Error(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 		return
 	}
@@ -47,20 +56,29 @@ func (h *Message) Send(w http.ResponseWriter, r *http.Request) {
 	msgType, _ := validate.MessageType(req.Type)
 
 	result, err := h.Manager.SendOutgoing(r.Context(), wa.OutgoingMessage{
-		SessionID:   req.SessionID,
-		To:          req.To,
-		Type:        msgType,
-		Text:        req.Text,
-		ImageURL:    req.ImageURL,
-		ImageB64:    req.ImageBase64,
-		DocumentURL: req.DocumentURL,
-		DocumentB64: req.DocumentBase64,
-		FileName:    req.FileName,
-		MimeType:    req.MimeType,
-		Caption:     req.Caption,
-		ReplyTo:     req.ReplyTo,
-		QuotedText:  req.QuotedText,
-		QueueRetry:  req.Retry,
+		SessionID:       req.SessionID,
+		To:              req.To,
+		Type:            msgType,
+		Text:            req.Text,
+		ImageURL:        req.ImageURL,
+		ImageB64:        req.ImageBase64,
+		DocumentURL:     req.DocumentURL,
+		DocumentB64:     req.DocumentBase64,
+		VideoURL:        req.VideoURL,
+		VideoB64:        req.VideoBase64,
+		AudioURL:        req.AudioURL,
+		AudioB64:        req.AudioBase64,
+		PTT:             req.PTT,
+		Latitude:        req.Latitude,
+		Longitude:       req.Longitude,
+		LocationName:    req.LocationName,
+		LocationAddress: req.LocationAddress,
+		FileName:        req.FileName,
+		MimeType:        req.MimeType,
+		Caption:         req.Caption,
+		ReplyTo:         req.ReplyTo,
+		QuotedText:      req.QuotedText,
+		QueueRetry:      req.Retry,
 	})
 	if err != nil {
 		httputil.Error(w, http.StatusBadRequest, "SEND_FAILED", err.Error())
@@ -74,7 +92,7 @@ func (h *Message) Send(w http.ResponseWriter, r *http.Request) {
 	httputil.JSON(w, status, result)
 }
 
-func validateSessionSend(req *sendMessageReq) error {
+func validateSessionSend(req *sendMessageReq, allowPrivate bool) error {
 	if err := validate.SessionID(req.SessionID); err != nil {
 		return err
 	}
@@ -98,27 +116,23 @@ func validateSessionSend(req *sendMessageReq) error {
 			return err
 		}
 	case "image":
-		if req.ImageURL == "" && req.ImageBase64 == "" {
-			return errRequired("image_url atau image_base64 wajib untuk tipe image")
-		}
-		if req.ImageURL != "" {
-			if err := validate.HTTPURL(req.ImageURL); err != nil {
-				return err
-			}
-		}
-		if err := validate.Base64Payload(req.ImageBase64, "image_base64"); err != nil {
+		if err := validateMediaPair("image", req.ImageURL, req.ImageBase64, allowPrivate); err != nil {
 			return err
 		}
 	case "document":
-		if req.DocumentURL == "" && req.DocumentBase64 == "" {
-			return errRequired("document_url atau document_base64 wajib untuk tipe document")
+		if err := validateMediaPair("document", req.DocumentURL, req.DocumentBase64, allowPrivate); err != nil {
+			return err
 		}
-		if req.DocumentURL != "" {
-			if err := validate.HTTPURL(req.DocumentURL); err != nil {
-				return err
-			}
+	case "video":
+		if err := validateMediaPair("video", req.VideoURL, req.VideoBase64, allowPrivate); err != nil {
+			return err
 		}
-		if err := validate.Base64Payload(req.DocumentBase64, "document_base64"); err != nil {
+	case "audio":
+		if err := validateMediaPair("audio", req.AudioURL, req.AudioBase64, allowPrivate); err != nil {
+			return err
+		}
+	case "location":
+		if err := validate.Coordinates(req.Latitude, req.Longitude); err != nil {
 			return err
 		}
 	}
@@ -131,6 +145,18 @@ func validateSessionSend(req *sendMessageReq) error {
 	return nil
 }
 
+func validateMediaPair(kind, mediaURL, b64 string, allowPrivate bool) error {
+	if mediaURL == "" && b64 == "" {
+		return errRequired(kind + "_url atau " + kind + "_base64 wajib untuk tipe " + kind)
+	}
+	if mediaURL != "" {
+		if err := validate.HTTPURLWithPolicy(mediaURL, allowPrivate); err != nil {
+			return err
+		}
+	}
+	return validate.Base64Payload(b64, kind+"_base64")
+}
+
 func errRequired(msg string) error {
 	return &validationError{msg}
 }
@@ -141,9 +167,11 @@ func (e *validationError) Error() string { return e.msg }
 
 func (h *Message) List(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.URL.Query().Get("session_id")
-	if err := validate.SessionID(sessionID); err != nil {
-		httputil.Error(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
-		return
+	if sessionID != "" {
+		if err := validate.SessionID(sessionID); err != nil {
+			httputil.Error(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
 	}
 
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
@@ -154,7 +182,15 @@ func (h *Message) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	msgs, err := h.Manager.ListMessages(r.Context(), sessionID, limit, offset)
+	msgs, _, err := h.Manager.QueryMessages(r.Context(), store.MessageFilter{
+		SessionID: sessionID,
+		Direction: r.URL.Query().Get("direction"),
+		MsgType:   r.URL.Query().Get("type"),
+		Status:    r.URL.Query().Get("status"),
+		Search:    r.URL.Query().Get("q"),
+		Limit:     limit,
+		Offset:    offset,
+	})
 	if err != nil {
 		httputil.Error(w, http.StatusInternalServerError, "LIST_FAILED", err.Error())
 		return

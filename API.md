@@ -4,15 +4,16 @@ Base URL: `http://127.0.0.1:8080` (ganti sesuai deploy kamu)
 
 ## Autentikasi
 
-Semua endpoint `/api/v1/*` membutuhkan API key:
+Semua endpoint `/api/v1/*` membutuhkan header API key (mendukung Multi-API-Key per project dari **Admin → Pengaturan**):
 
 ```http
-X-API-Key: your-api-key
+X-API-Key: wsk_your_api_key
 ```
 
-Rate limit: **60 request/menit per API key** (konfigurasi: `WHATSAR_RATE_LIMIT`).
-
-`/health` tidak membutuhkan API key.
+- Rate limit API: **60 request/menit per API key** (`WHATSAR_RATE_LIMIT`).
+- Rate limit login admin (`/admin/login`): **10 percobaan/menit per IP** (`WHATSAR_LOGIN_RATE_LIMIT`).
+- Proteksi SSRF: URL webhook & media memblokir IP lokal/private & metadata cloud secara default (`WHATSAR_ALLOW_PRIVATE_URLS=false`). Set `true` jika integrasi mengarah ke server lokal (mis. Laragon/LAN).
+- `/health` tidak membutuhkan API key. `/` otomatis redirect ke `/admin`.
 
 ---
 
@@ -34,218 +35,167 @@ Rate limit: **60 request/menit per API key** (konfigurasi: `WHATSAR_RATE_LIMIT`)
 }
 ```
 
-### Kode error umum
-
-| Code | HTTP | Arti |
-|------|------|------|
-| `UNAUTHORIZED` | 401 | API key salah / kosong |
-| `RATE_LIMITED` | 429 | Terlalu banyak request |
-| `VALIDATION_ERROR` | 400 | Input tidak valid |
-| `INVALID_JSON` | 400 | Body JSON rusak |
-| `SESSION_NOT_FOUND` | 404 | Session tidak ada |
-| `SEND_FAILED` | 400 | Gagal kirim pesan |
-
 ---
 
 ## Endpoints
 
 ### `GET /health`
 
-Health check + statistik.
+Health check + statistik (`uptime_seconds`, `sessions_total`, `sessions_connected`, `queue_pending`).
+
+---
+
+### Session & Lifecycle
+
+| Method | Path | Deskripsi |
+|--------|------|-----------|
+| `POST` | `/api/v1/sessions` | Buat session baru (`name`, `device_preset`, `device_version`) |
+| `GET` | `/api/v1/sessions` | List semua session |
+| `GET` | `/api/v1/sessions/{id}` | Detail session (termasuk `device_preset`, `device_version`) |
+| `GET` | `/api/v1/sessions/{id}/status` | Cek status koneksi sebelum kirim |
+| `GET` | `/api/v1/sessions/{id}/pair/qr` | Aktifkan pairing QR & ambil PNG base64 (alias: `/qr`) |
+| `POST` | `/api/v1/sessions/{id}/pair/phone` | Buat pairing code 8 karakter dari nomor WA |
+| `POST` | `/api/v1/sessions/{id}/reconnect` | Muat ulang & sambungkan kembali session tanpa hapus riwayat |
+| `POST` | `/api/v1/sessions/{id}/disconnect` | Putuskan koneksi sementara (`status: stopped`, tetap offline saat restart) |
+| `POST` | `/api/v1/sessions/{id}/logout` | Logout perangkat WA & hapus kredensial tanpa hapus log pesan |
+| `DELETE` | `/api/v1/sessions/{id}` | Hapus session permanen beserta media, webhook session, dan log pesan |
+
+---
+
+### Utility WhatsApp
+
+#### `POST /api/v1/sessions/{id}/check-numbers`
+
+Cek hingga 50 nomor sekaligus apakah terdaftar di WhatsApp.
+
+```json
+{ "phones": ["6281234567890", "+6289876543210"] }
+```
 
 **Response `data`:**
 ```json
-{
-  "status": "ok",
-  "uptime_seconds": 3600,
-  "sessions_total": 1,
-  "sessions_connected": 1,
-  "queue_pending": 0
-}
+[
+  { "query": "6281234567890", "registered": true, "jid": "6281234567890@s.whatsapp.net" },
+  { "query": "6289876543210", "registered": false }
+]
+```
+
+#### `GET /api/v1/sessions/{id}/groups`
+
+Ambil daftar grup WhatsApp yang diikuti session (untuk mendapatkan JID `@g.us`).
+
+```json
+[
+  {
+    "jid": "120363123456789012@g.us",
+    "name": "Tim Operasional",
+    "topic": "Koordinasi harian",
+    "participant_count": 14,
+    "is_announce": false,
+    "is_locked": false
+  }
+]
 ```
 
 ---
 
-### Session
-
-#### `POST /api/v1/sessions`
-
-Buat session baru untuk pairing menggunakan QR atau nomor telepon.
-
-**Body:**
-```json
-{
-  "name": "notif-toko",
-  "device_preset": "safari-mac",
-  "device_version": "26.5"
-}
-```
-
-`device_preset` opsional: `chrome-linux` (default), `safari-mac`, `chrome-windows`, `firefox-linux`, `firefox-windows`, atau `edge-windows`. Identitas yang dipilih digunakan oleh pairing QR maupun nomor.
-
-#### `GET /api/v1/sessions`
-
-List semua session.
-
-#### `GET /api/v1/sessions/{id}`
-
-Detail session.
-
-#### `GET /api/v1/sessions/{id}/status`
-
-Cek status koneksi sebelum kirim pesan.
-
-#### `GET /api/v1/sessions/{id}/pair/qr`
-
-Ambil QR code (field `image_base64` = PNG).
-
-Alias kompatibilitas: `GET /api/v1/sessions/{id}/qr`.
-
-#### `POST /api/v1/sessions/{id}/pair/phone`
-
-Buat pairing code menggunakan nomor WhatsApp dalam format internasional. Masukkan kode yang dikembalikan di aplikasi WhatsApp melalui **Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon**.
-
-**Body:**
-```json
-{ "phone": "628123456789" }
-```
-
-**Response data:**
-```json
-{ "code": "ABCD-EFGH", "status": "pair_code_ready" }
-```
-
-#### `DELETE /api/v1/sessions/{id}`
-
-Hapus session + logout device.
-
----
-
-### Pesan
+### Pesan & Media
 
 #### `POST /api/v1/messages/send`
 
-Kirim pesan WhatsApp.
+Mendukung tipe: `text` (default), `image` (maks 16 MB), `document` (maks 64 MB), `video` (maks 32 MB), `audio` (maks 16 MB, opsional `ptt: true`), dan `location`.
 
-**Body (teks):**
+**Teks:**
+```json
+{ "session_id": "uuid", "to": "6281234567890", "text": "Halo dari Whatsar!", "retry": true }
+```
+
+**Gambar / Dokumen / Video / Audio:**
 ```json
 {
   "session_id": "uuid",
   "to": "6281234567890",
-  "text": "Halo dari Whatsar!"
+  "type": "video",
+  "video_url": "https://example.com/demo.mp4",
+  "caption": "Video produk"
 }
 ```
-
-**Body (gambar):**
 ```json
 {
   "session_id": "uuid",
   "to": "6281234567890",
-  "type": "image",
-  "image_url": "https://example.com/foto.jpg",
-  "caption": "Promo!"
+  "type": "audio",
+  "audio_url": "https://example.com/voice.ogg",
+  "ptt": true
 }
 ```
 
-**Body (dokumen):**
+**Lokasi:**
 ```json
 {
   "session_id": "uuid",
   "to": "6281234567890",
-  "type": "document",
-  "document_url": "https://example.com/file.pdf",
-  "filename": "laporan.pdf",
-  "mimetype": "application/pdf"
+  "type": "location",
+  "latitude": -6.200000,
+  "longitude": 106.816666,
+  "location_name": "Monas Jakarta",
+  "location_address": "Jakarta Pusat"
 }
 ```
 
-**Field opsional:**
+Field opsional untuk semua tipe: `image_base64`, `document_base64`, `video_base64`, `audio_base64`, `filename`, `mimetype`, `caption`, `reply_to`, `quoted_text`, `retry`.
 
-| Field | Keterangan |
-|-------|------------|
-| `type` | `text` (default), `image`, `document` |
-| `image_base64` | Alternatif `image_url` |
-| `document_base64` | Alternatif `document_url` |
-| `reply_to` | ID pesan untuk reply |
-| `quoted_text` | Teks yang di-quote |
-| `retry` | `true` = antrian retry jika gagal (HTTP 202) |
+#### `GET /api/v1/messages`
 
-**`to`:** nomor `628...`, JID grup `...@g.us`, atau JID lengkap.
+Query params: `session_id` (opsional), `direction` (`in`/`out`), `type`, `status`, `q` (pencarian), `limit` (maks 200), `offset`.
 
-**Response sukses:**
-```json
-{ "message_id": "3EB0...", "status": "sent" }
-```
+#### `GET /api/v1/media/{id}`
 
-**Response antrian (retry):**
-```json
-{ "status": "queued", "queued": true, "queue_id": "uuid" }
-```
+Download file media dari pesan masuk yang tersimpan di `data/media/` (memerlukan `X-API-Key`). Tambahkan `?download=1` untuk memaksa `Content-Disposition: attachment`.
 
-#### `GET /api/v1/messages?session_id={id}&limit=50&offset=0`
+---
 
-Log pesan masuk/keluar. `limit` maks 200.
+### Antrian Retry
+
+| Method | Path | Deskripsi |
+|--------|------|-----------|
+| `GET` | `/api/v1/queue?status=pending&limit=50&offset=0` | Daftar item antrian retry |
+| `POST` | `/api/v1/queue/{id}/retry` | Jadwalkan ulang item agar langsung dicoba worker |
+| `DELETE` | `/api/v1/queue/{id}` | Hapus item antrian |
 
 ---
 
 ### Webhook
 
-#### `POST /api/v1/webhooks`
+| Method | Path | Deskripsi |
+|--------|------|-----------|
+| `GET` | `/api/v1/webhooks?session_id=...` | List semua webhook + status delivery terakhir |
+| `POST` | `/api/v1/webhooks` | Daftarkan webhook baru |
+| `PATCH` | `/api/v1/webhooks/{id}` | Edit `url`, `session_id`, `events`, `secret`, atau toggle `active` |
+| `DELETE` | `/api/v1/webhooks/{id}` | Hapus webhook |
+| `POST` | `/api/v1/webhooks/{id}/test` | Kirim ping test sinkron (`webhook.test`) & kembalikan status + latency |
 
-Daftarkan URL untuk terima pesan masuk.
+**Events didukung:** `message.in`, `message.status` (delivered/read), `session.connected`, `session.disconnected`, `*`.
 
-```json
-{
-  "url": "https://project-kamu.com/api/wa-webhook",
-  "session_id": "uuid",
-  "events": ["message.in"],
-  "secret": "webhook-secret"
-}
-```
-
-`session_id` kosong = global (semua session).
-
-**Payload ke URL kamu:**
+**Payload `message.in` (contoh media):**
 ```json
 {
   "event": "message.in",
   "session_id": "uuid",
   "timestamp": "2026-06-16T10:00:00Z",
   "data": {
-    "from": "6289876543210",
+    "from": "6289876543210@s.whatsapp.net",
     "chat": "6289876543210@s.whatsapp.net",
-    "body": "Oke kak",
+    "body": "Bukti transfer",
     "message_id": "3EB0...",
-    "type": "text",
-    "is_group": false
+    "type": "image",
+    "is_group": false,
+    "media_id": "media-uuid",
+    "media_url": "/api/v1/media/media-uuid",
+    "mimetype": "image/jpeg",
+    "size_bytes": 104210
   }
 }
 ```
 
-Verifikasi HMAC: header `X-Whatsar-Signature: sha256=<hmac>`.
-
----
-
-## Validasi Input
-
-| Field | Aturan |
-|-------|--------|
-| `session_id` | UUID v4 |
-| `to` | 8–15 digit atau JID valid |
-| `text` | Maks 4096 karakter |
-| `caption` | Maks 1024 karakter |
-| `filename` | Maks 255 karakter, alphanumeric + `._-` |
-| URL | `http`/`https` saja |
-| Body request | Maks ~72 MB (untuk dokumen base64) |
-
----
-
-## Contoh Client
-
-Lihat folder [`examples/`](examples/):
-
-- `examples/curl/` — shell scripts
-- `examples/php/` — PHP / Laragon
-- `examples/javascript/` — Node.js / fetch
-
-Panduan interaktif juga tersedia di Admin UI → **Dokumentasi** (`/admin/docs`).
+Verifikasi HMAC: header `X-Whatsar-Signature: sha256=<hmac-sha256(body, secret)>`.

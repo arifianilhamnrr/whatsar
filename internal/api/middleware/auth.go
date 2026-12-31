@@ -14,11 +14,12 @@ func APIKeyAuth(keys *admin.APIKeyStore) func(http.Handler) http.Handler {
 			if key == "" {
 				key = r.URL.Query().Get("api_key")
 			}
-			if key == "" || !keys.Validate(r.Context(), key) {
+			keyID, ok := keys.ValidateKey(r.Context(), key)
+			if !ok {
 				httputil.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "API key tidak valid")
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(WithAPIKey(r.Context(), key)))
+			next.ServeHTTP(w, r.WithContext(WithAPIKey(r.Context(), keyID)))
 		})
 	}
 }

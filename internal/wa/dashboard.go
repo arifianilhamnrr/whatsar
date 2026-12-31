@@ -13,6 +13,7 @@ type DashboardStats struct {
 	Disconnected     int  `json:"disconnected"`
 	WaitingQR        int  `json:"waiting_qr"`
 	Failed           int  `json:"failed"`
+	QueuePending     int  `json:"queue_pending"`
 	TotalMessages    int  `json:"total_messages"`
 	MaxSessions      int  `json:"max_sessions"`
 	SlotsUsed        int  `json:"slots_used"`
@@ -28,6 +29,8 @@ type SessionInfo struct {
 	Phone         string    `json:"phone,omitempty"`
 	WAJID         string    `json:"wa_jid,omitempty"`
 	Status        string    `json:"status"`
+	DevicePreset  string    `json:"device_preset"`
+	DeviceVersion string    `json:"device_version"`
 	Connected     bool      `json:"connected"`
 	InMemory      bool      `json:"in_memory"`
 	MessagesIn    int       `json:"messages_in"`
@@ -52,7 +55,7 @@ func (m *Manager) GetDashboard(ctx context.Context) (*DashboardData, error) {
 	}
 
 	totalMsgs, _ := m.db.CountAllMessages(ctx)
-
+	queuePending, _ := m.db.CountPendingQueue(ctx)
 	slots := m.SlotStats()
 
 	data := &DashboardData{
@@ -64,6 +67,7 @@ func (m *Manager) GetDashboard(ctx context.Context) (*DashboardData, error) {
 			PendingQRSlots:   slots.PendingQR,
 			UnlimitedSlots:   slots.Unlimited,
 			InMemorySessions: slots.InMemory,
+			QueuePending:     queuePending,
 			TotalMessages:    totalMsgs,
 		},
 		Sessions: make([]SessionInfo, 0, len(records)),
@@ -102,13 +106,15 @@ func (m *Manager) GetDashboard(ctx context.Context) (*DashboardData, error) {
 
 func (m *Manager) buildSessionInfo(rec *appstore.SessionRecord) SessionInfo {
 	info := SessionInfo{
-		ID:        rec.ID,
-		Name:      rec.Name,
-		Phone:     rec.Phone,
-		WAJID:     rec.WAJID,
-		Status:    rec.Status,
-		CreatedAt: rec.CreatedAt,
-		UpdatedAt: rec.UpdatedAt,
+		ID:            rec.ID,
+		Name:          rec.Name,
+		Phone:         rec.Phone,
+		WAJID:         rec.WAJID,
+		Status:        rec.Status,
+		DevicePreset:  rec.DevicePreset,
+		DeviceVersion: rec.DeviceVersion,
+		CreatedAt:     rec.CreatedAt,
+		UpdatedAt:     rec.UpdatedAt,
 	}
 
 	if counts, err := m.db.CountSessionMessages(context.Background(), rec.ID); err == nil {
